@@ -79,6 +79,8 @@ struct MonthlyReportSheet: View {
                     }
                     .accessibilityHint("お金の画面の支出一覧を、この月で絞り込んで見せます")
                     .accessibilityIdentifier("money.monthlyReport.openList")
+                    // Build 27：家計簿の CSV の書き出し（この画面の月・範囲・カテゴリーの絞り込みで）
+                    ExpenseExportSection(viewModel: viewModel)
                     Text("保存してある支出だけを数えています（定期支出の未確認の候補・商品明細は足していません）。この画面の集計は保存・送信しません。")
                         .font(LifeTypography.footnote)
                         .foregroundStyle(LifeColors.secondaryText)

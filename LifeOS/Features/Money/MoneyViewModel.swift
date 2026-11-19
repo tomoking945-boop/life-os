@@ -265,6 +265,19 @@ final class MoneyViewModel {
     /// 月次レポートが閉じたら支出一覧までスクロールする
     @ObservationIgnored private var scrollsToListAfterReport = false
 
+    // MARK: CSV の書き出し（Build 27。端末の中で作り、利用者が選んだ送り先にだけ渡す。中身はログに出さない）
+
+    /// 「データを書き出す」の選択（支出のCSV・商品明細のCSV・キャンセル）を出している
+    var isShowingExportOptions = false
+    /// 書き出しの途中・共有の画面を出しているあいだ（2回押しても、2つ目の書き出しは始めない）
+    private(set) var isExporting = false
+    /// 共有の画面に渡す一時ファイル（共有が終わったら消す）
+    var exportedFile: ExportedCSVFile?
+    /// 書き出しの結果の一言（対象が無い・作れなかった。日本語）
+    var exportMessage: String?
+    /// 一時ファイルを置くフォルダ（テストでは別のフォルダにする）
+    @ObservationIgnored var exportDirectory: URL = ExpenseCSVFiles.defaultDirectory
+
     // MARK: 定期支出（Build 25）
 
     /// 定期支出の設定の入力の画面（開いていなければ nil。保存するまで設定は変わらない）
@@ -792,6 +805,66 @@ final class MoneyViewModel {
     func comparisonSpokenLabel(_ comparison: MonthlySpendingComparison) -> String {
         guard comparison.isAvailable else { return "前月との差、\(comparison.text)" }
         return "前月との差、\(comparison.text)。\(comparison.periodText)"
+    }
+
+    // MARK: - 家計簿の CSV の書き出し（Build 27。docs/BUILD_27_EXPENSE_CSV_EXPORT.md）
+
+    /// 書き出す範囲：月次レポートで選んでいる条件（表示している月・すべて／自分／共有・カテゴリーの絞り込み）
+    var exportScope: ExpenseCSVScope {
+        ExpenseCSVScope(month: displayedMonth, scope: effectiveScope, category: selectedCategory, showsScope: showsScopeFilter)
+    }
+
+    /// 「2026年11月・共有のデータを書き出します」
+    var exportDescription: String {
+        "\(exportScope.title)のデータを書き出します"
+    }
+
+    /// 「データを書き出す」を押した（書き出しの途中なら何もしない）
+    func showExportOptions() {
+        guard !isExporting else { return }
+        exportMessage = nil
+        isShowingExportOptions = true
+    }
+
+    /// CSV を作って共有の画面に渡す。対象が無ければファイルを作らず案内を出す。
+    /// 書き出しの途中（共有の画面を出しているあいだ）は、2つ目を始めない。元のデータは変えない
+    @discardableResult
+    func export(_ kind: ExpenseCSVKind) -> Bool {
+        isShowingExportOptions = false
+        guard !isExporting, exportedFile == nil else { return false }
+        isExporting = true
+        let scope = exportScope
+        let source = scopedExpenses
+        let lineItems: (Expense.ID) -> [ExpenseLineItem] = { [repository] id in repository.lineItems(for: id) }
+        let csv: String?
+        switch kind {
+        case .expenses: csv = ExpenseCSVExporter.expensesCSV(source, in: scope, lineItems: lineItems)
+        case .lineItems: csv = ExpenseCSVExporter.lineItemsCSV(source, in: scope, lineItems: lineItems)
+        }
+        guard let csv else {
+            exportMessage = kind.emptyMessage
+            isExporting = false
+            return false
+        }
+        // 前に残った一時ファイル（途中で終わったときの残り）を片付けてから書く
+        ExpenseCSVFiles.removeAll(in: exportDirectory)
+        guard let file = ExpenseCSVFiles.write(csv, kind: kind, month: scope.month, in: exportDirectory) else {
+            exportMessage = "CSVを作成できませんでした。もう一度お試しください"
+            isExporting = false
+            return false
+        }
+        exportMessage = nil
+        exportedFile = file
+        return true
+    }
+
+    /// 共有の画面が閉じた（保存した・送った・キャンセルした）：一時ファイルを消す。何回呼んでもよい
+    func finishExport() {
+        if let file = exportedFile {
+            ExpenseCSVFiles.remove(file)
+        }
+        exportedFile = nil
+        isExporting = false
     }
 
     // MARK: - 支出一覧
