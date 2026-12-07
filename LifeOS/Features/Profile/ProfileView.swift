@@ -5,6 +5,8 @@ import SwiftUI
 struct ProfileView: View {
     @State private var viewModel: ProfileViewModel
     @Environment(AppState.self) private var appState
+    /// Build 28：バックアップと復元で使う（自分だけの記録を読む・足す）
+    @Environment(LifeStore.self) private var store
     /// パートナー共有用のサインイン（Firebase SDK は直接使わない）
     private let auth = AuthService.live
 
@@ -39,6 +41,11 @@ struct ProfileView: View {
                         LifeDivider()
                         ProfileLinkRow(title: "表示設定") {
                             DisplaySettingsView()
+                        }
+                        LifeDivider()
+                        // Build 28：機種変更のときに「自分だけ」の記録を引き継ぐ（docs/BUILD_28_PERSONAL_BACKUP_RESTORE.md）
+                        ProfileLinkRow(title: "バックアップと復元") {
+                            BackupRestoreView(store: store)
                         }
                     }
                 }

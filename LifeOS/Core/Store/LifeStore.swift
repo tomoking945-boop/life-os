@@ -223,33 +223,186 @@ final class LifeStore {
     private func save() -> Bool {
         notifyItemObservers()
         guard persists else { return true }
-        return LocalStorage.save(
-            Snapshot(
-                items: items,
-                expenses: expenses,
-                budget: budget,
-                lists: lists,
-                inbox: inbox,
-                memories: memories,
-                choreTemplates: choreTemplates,
-                autopilot: autopilot,
-                frequentPurchases: frequentPurchases,
-                habits: habits,
-                suggestionDecisions: suggestionDecisions,
-                warranties: warranties,
-                warrantyAttachments: warrantyAttachments,
-                personalConversionIDs: pendingPersonalConversions.isEmpty
-                    ? nil
-                    : pendingPersonalConversions.sorted { $0.uuidString < $1.uuidString },
-                expenseLineItems: lineItemRecordsForSaving(),
-                monthlyBudgets: personalMonthlyBudgets.isEmpty ? nil : MonthlyBudgetRecords(budgets: personalMonthlyBudgets),
-                recurringExpenses: personalRecurringTemplates.isEmpty ? nil : RecurringExpenseRecords(
-                    templates: personalRecurringTemplates,
-                    occurrences: personalRecurringOccurrences.values.sorted { $0.id < $1.id }
-                )
-            ),
-            to: Self.fileName
+        return LocalStorage.save(snapshot(), to: Self.fileName)
+    }
+
+    /// 端末に保存する形を作る（Build 28：復元では、足したあとの候補で先に保存できるかを確かめるため、値を差し替えて作れるようにした。
+    /// 何も渡さなければ今の値。保存の形は変えていない）
+    private func snapshot(
+        items: [LifeItem]? = nil,
+        expenses: [Expense]? = nil,
+        lineItems: [Expense.ID: [ExpenseLineItem]]? = nil,
+        monthlyBudgets: [String: MonthlyBudgetPlan]? = nil,
+        recurringTemplates: [RecurringExpenseTemplate]? = nil,
+        recurringOccurrences: [String: RecurringOccurrence]? = nil
+    ) -> Snapshot {
+        let items = items ?? self.items
+        let expenses = expenses ?? self.expenses
+        let lineItems = lineItems ?? expenseLineItems
+        let monthlyBudgets = monthlyBudgets ?? personalMonthlyBudgets
+        let recurringTemplates = recurringTemplates ?? personalRecurringTemplates
+        let recurringOccurrences = recurringOccurrences ?? personalRecurringOccurrences
+        return Snapshot(
+            items: items,
+            expenses: expenses,
+            budget: budget,
+            lists: lists,
+            inbox: inbox,
+            memories: memories,
+            choreTemplates: choreTemplates,
+            autopilot: autopilot,
+            frequentPurchases: frequentPurchases,
+            habits: habits,
+            suggestionDecisions: suggestionDecisions,
+            warranties: warranties,
+            warrantyAttachments: warrantyAttachments,
+            personalConversionIDs: pendingPersonalConversions.isEmpty
+                ? nil
+                : pendingPersonalConversions.sorted { $0.uuidString < $1.uuidString },
+            expenseLineItems: lineItemRecordsForSaving(expenses: expenses, lineItems: lineItems),
+            monthlyBudgets: monthlyBudgets.isEmpty ? nil : MonthlyBudgetRecords(budgets: monthlyBudgets),
+            recurringExpenses: recurringTemplates.isEmpty ? nil : RecurringExpenseRecords(
+                templates: recurringTemplates,
+                occurrences: recurringOccurrences.values.sorted { $0.id < $1.id }
+            )
         )
+    }
+
+    // MARK: - 個人データのバックアップ・復元（2026-12-07 Build 28。docs/BUILD_28_PERSONAL_BACKUP_RESTORE.md）
+
+    /// 「自分だけ」と判定できる、確定済みの予定・ToDo・買い物（送信待ち・切り替えの途中・共有にも同じ ID があるものは入れない。
+    /// 以前の保存データで「共有」となっている端末の項目を、自分だけに読み替えない）
+    private var backupItems: [LifeItem] {
+        let householdIDs = Set(householdItems.map(\.id))
+        return items.filter { item in
+            item.ownership == .personal
+                && PersonalBackupValidator.itemKinds.contains(item.kind)
+                && !pendingPersonalConversions.contains(item.id)
+                && pendingHouseholdCreates[item.id] == nil
+                && !householdIDs.contains(item.id)
+        }
+    }
+
+    /// 「自分だけ」の確定済みの支出（共有への切り替えの途中・共有にも同じ ID があるものは入れない）
+    private var backupExpenses: [Expense] {
+        let householdIDs = Set(householdExpenses.map(\.id))
+        return expenses.filter { expense in
+            expense.ownership == .personal
+                && pendingSharedExpenseCreates[expense.id] == nil
+                && !householdIDs.contains(expense.id)
+        }
+    }
+
+    /// 個人データのバックアップを作る（決まった項目だけ。端末のデータは変えない。外へは送らない）
+    func makePersonalBackup(now: Date = LifeCalendar.now) -> PersonalBackup {
+        let items = backupItems.sorted { $0.id.uuidString < $1.id.uuidString }
+        let expenses = backupExpenses.sorted { $0.id.uuidString < $1.id.uuidString }
+        let expenseIDs = Set(expenses.map(\.id))
+        let lineItems = expenseLineItems
+            .filter { expenseIDs.contains($0.key) }
+            .sorted { $0.key.uuidString < $1.key.uuidString }
+            .flatMap { expenseID, records in
+                records.sorted { $0.sortOrder < $1.sortOrder }.map { item in
+                    PersonalBackup.LineItemRecord(
+                        id: item.id, expenseID: expenseID, name: item.name,
+                        quantity: item.quantity.map(ExpenseLineItemRules.text(for:)), unitPrice: item.unitPrice,
+                        amount: item.amount, sortOrder: item.sortOrder
+                    )
+                }
+            }
+        let templates = personalRecurringTemplates.filter { $0.ownership == .personal }.sorted { $0.id.uuidString < $1.id.uuidString }
+        let templateIDs = Set(templates.map(\.id))
+        return PersonalBackup(
+            app: PersonalBackup.appIdentifier,
+            kind: PersonalBackup.kindIdentifier,
+            formatVersion: PersonalBackup.currentFormatVersion,
+            createdAt: now,
+            items: items.map { item in
+                PersonalBackup.Item(
+                    id: item.id, title: item.title, kind: item.kind.rawValue, date: item.date, hasTime: item.hasTime,
+                    assignee: item.assignee?.rawValue, isCompleted: item.isCompleted, deferredTo: item.deferredTo,
+                    droppedAt: item.droppedAt, softTime: item.softTime?.rawValue
+                )
+            },
+            expenses: expenses.map { expense in
+                PersonalBackup.ExpenseRecord(id: expense.id, title: expense.title, amount: expense.amount,
+                                             category: expense.category.rawValue, date: expense.date)
+            },
+            lineItems: lineItems,
+            monthlyBudgets: personalMonthlyBudgets.sorted { $0.key < $1.key }.map { month, plan in
+                PersonalBackup.BudgetRecord(month: month, totalAmount: plan.totalAmount, categoryAmounts: plan.categoryAmounts)
+            },
+            recurringTemplates: templates.map { template in
+                PersonalBackup.RecurringTemplateRecord(
+                    id: template.id, title: template.title, expectedAmount: template.expectedAmount,
+                    category: template.category.rawValue, dueDay: template.dueDay,
+                    startMonthKey: template.startMonthKey, isActive: template.isActive
+                )
+            },
+            recurringOccurrences: personalRecurringOccurrences.values
+                .filter { templateIDs.contains($0.templateID) }
+                .sorted { $0.id < $1.id }
+                .map { occurrence in
+                    PersonalBackup.RecurringOccurrenceRecord(templateID: occurrence.templateID, monthKey: occurrence.monthKey,
+                                                              status: occurrence.status.rawValue, expenseID: occurrence.expenseID)
+                }
+        )
+    }
+
+    /// 競合を調べるための端末の今の状態（ID だけ）
+    var personalBackupDeviceState: PersonalBackupDeviceState {
+        var state = PersonalBackupDeviceState()
+        state.itemIDs = Set(items.map(\.id))
+            .union(householdItems.map(\.id))
+            .union(pendingHouseholdCreates.keys)
+            .union(pendingPersonalConversions)
+        state.personalExpenseIDs = Set(expenses.map(\.id))
+        state.otherExpenseIDs = Set(householdExpenses.map(\.id)).union(pendingSharedExpenseCreates.keys)
+        state.lineItemIDs = Set(expenseLineItems.values.flatMap { $0.map(\.id) })
+            .union(householdExpenseLineItems.values.flatMap { $0.map(\.id) })
+        state.budgetMonths = Set(personalMonthlyBudgets.keys)
+        state.personalTemplateIDs = Set(personalRecurringTemplates.map(\.id))
+        state.otherTemplateIDs = Set(householdRecurringTemplates.map(\.id))
+        state.occurrences = Dictionary(uniqueKeysWithValues: personalRecurringOccurrences.map { ($0.key, $0.value.expenseID) })
+        return state
+    }
+
+    /// バックアップから復元する（足りない分を足すだけ）。確定のときに、端末の今の状態で競合をもう一度調べてから足す。
+    /// 足したあとの候補を、先に端末のファイルへ保存できたときだけ画面の状態に入れる（保存できなければ、ファイルも画面も変えない）。
+    /// 共有・送信には何も頼まない（足すのは「自分だけ」の記録だけ）
+    func restorePersonalBackup(_ backup: PersonalBackup) -> Result<PersonalBackupPlan, PersonalBackupError> {
+        if let problem = PersonalBackupValidator.problem(in: backup) { return .failure(.invalidValue(problem)) }
+        let plan = PersonalBackupPlanner.plan(backup, device: personalBackupDeviceState)
+        guard plan.addedTotal > 0 else { return .success(plan) }
+        let newItems = items + plan.items
+        let newExpenses = expenses + plan.expenses
+        var newLineItems = expenseLineItems
+        for (expenseID, lineItems) in plan.lineItems where newLineItems[expenseID] == nil {
+            newLineItems[expenseID] = lineItems
+        }
+        var newBudgets = personalMonthlyBudgets
+        for (month, budget) in plan.monthlyBudgets where newBudgets[month] == nil {
+            newBudgets[month] = budget
+        }
+        let newTemplates = personalRecurringTemplates + plan.recurringTemplates
+        var newOccurrences = personalRecurringOccurrences
+        for occurrence in plan.recurringOccurrences where newOccurrences[occurrence.id] == nil {
+            newOccurrences[occurrence.id] = occurrence
+        }
+        if persists {
+            let candidate = snapshot(items: newItems, expenses: newExpenses, lineItems: newLineItems, monthlyBudgets: newBudgets,
+                                     recurringTemplates: newTemplates, recurringOccurrences: newOccurrences)
+            guard LocalStorage.save(candidate, to: Self.fileName) else { return .failure(.saveFailed) }
+        }
+        // 保存できたので、画面の状態に入れる
+        items = newItems
+        expenses = newExpenses
+        expenseLineItems = newLineItems
+        personalMonthlyBudgets = newBudgets
+        personalRecurringTemplates = newTemplates
+        personalRecurringOccurrences = newOccurrences
+        notifyItemObservers()
+        return .success(plan)
     }
 
     // MARK: - 監視（パートナー共有 2026-10-11）
@@ -1432,9 +1585,9 @@ final class LifeStore {
     }
 
     /// 端末に保存する明細の記録（自分だけの支出の分だけ。支出の ID の順）
-    private func lineItemRecordsForSaving() -> ExpenseLineItemRecords? {
+    private func lineItemRecordsForSaving(expenses: [Expense], lineItems: [Expense.ID: [ExpenseLineItem]]) -> ExpenseLineItemRecords? {
         let personalIDs = Set(expenses.map(\.id))
-        let records = expenseLineItems
+        let records = lineItems
             .filter { personalIDs.contains($0.key) && !$0.value.isEmpty }
             .sorted { $0.key.uuidString < $1.key.uuidString }
             .map { ExpenseLineItemRecords.Record(expenseID: $0.key, items: $0.value) }
