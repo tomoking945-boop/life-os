@@ -555,9 +555,10 @@ final class Build28SafetyTests: XCTestCase {
         let (store, _, _) = filledStore()
         let before = PersonalState(store)
         let viewModel = BackupRestoreViewModel(store: store, now: { build28Now })
-        viewModel.requestSave()
+        XCTAssertFalse(viewModel.prepareExport(), "確かめる前は保存の画面を出さない")
+        XCTAssertTrue(viewModel.requestSave())
         XCTAssertTrue(viewModel.isConfirmingSave)
-        XCTAssertFalse(viewModel.isExporting, "確かめるまで保存の画面を出さない")
+        XCTAssertFalse(viewModel.isExporting, "個人情報を確かめるまで保存の画面を出さない")
         XCTAssertTrue(viewModel.prepareExport())
         XCTAssertTrue(viewModel.isExporting)
         XCTAssertEqual(viewModel.exportFileName, "kurashi-os-backup-2026-12-07")
@@ -565,13 +566,81 @@ final class Build28SafetyTests: XCTestCase {
         let backup = try PersonalBackupReader.parse(document.data).get()
         XCTAssertEqual(backup.items.count, 3)
         viewModel.exportCancelled()
-        XCTAssertNil(viewModel.exportDocument)
+        XCTAssertNil(viewModel.exportDocument, "保存の画面でキャンセルしたら片付ける")
         XCTAssertFalse(viewModel.isExporting)
+        XCTAssertFalse(viewModel.prepareExport(), "確かめ終わったバイト列は1回だけ使う")
+        // 個人情報の確認でやめたとき
+        XCTAssertTrue(viewModel.requestSave())
+        viewModel.cancelSaveConfirmation()
+        XCTAssertFalse(viewModel.isConfirmingSave)
+        XCTAssertFalse(viewModel.prepareExport())
+        XCTAssertTrue(viewModel.requestSave())
         XCTAssertTrue(viewModel.prepareExport())
         viewModel.exportFinished(succeeded: false)
         XCTAssertNil(viewModel.exportDocument)
         XCTAssertTrue(viewModel.message?.contains("保存できませんでした") == true)
         XCTAssertEqual(PersonalState(store), before, "保存は端末のデータを変えない")
+    }
+
+    /// 長い名前・前後に空白のある名前の「自分だけ」の記録も、断らず・切り詰めず往復する（共有向けの 200 文字の上限を使わない）
+    func testLongTitlesRoundTrip() throws {
+        let longEvent = String(repeating: "あ", count: 500) + "👨‍👩‍👧"
+        let longExpense = String(repeating: "店", count: 300)
+        let spaced = "  テストの前後に空白  "
+        let source = emptyStore()
+        source.add([item(longEvent, .event), item(spaced, .todo)])
+        source.addExpense(spend(1200, title: longExpense), destination: .personal)
+        let backup = source.makePersonalBackup(now: build28Now)
+        let data = try PersonalBackupCoding.exportData(backup).get()
+        let parsed = try PersonalBackupReader.parse(data).get()
+        let target = emptyStore()
+        _ = try target.restorePersonalBackup(parsed).get()
+        XCTAssertEqual(Set(target.items.map(\.title)), [longEvent, spaced], "切り詰めない")
+        XCTAssertEqual(target.expenses.map(\.title), [longExpense])
+        XCTAssertGreaterThan(longEvent.unicodeScalars.count, 200)
+        // 画面からも保存できる（理由を出して止めない）
+        let viewModel = BackupRestoreViewModel(store: source, now: { build28Now })
+        XCTAssertTrue(viewModel.requestSave())
+        XCTAssertTrue(viewModel.prepareExport())
+        // 壊れた値（空の名前）は今までどおり断る
+        var broken = backup
+        broken.items[0].title = "   "
+        XCTAssertEqual(PersonalBackupReader.parse(try PersonalBackupCoding.encode(broken)).failure, .invalidValue("予定・ToDo・買い物の名前"))
+    }
+
+    /// 復元で読み込めないバックアップは、保存の画面を開かず理由を出す（大きさの上限・正しくない値）
+    func testExportRefusesUnrestorableBackup() throws {
+        let (store, _, _) = filledStore()
+        let before = PersonalState(store)
+        // 上限を超える（テストでは上限を小さくする）
+        let small = BackupRestoreViewModel(store: store, now: { build28Now })
+        small.maxFileBytes = 1_000
+        XCTAssertFalse(small.requestSave())
+        XCTAssertFalse(small.isConfirmingSave, "個人情報の確認も出さない")
+        XCTAssertFalse(small.prepareExport())
+        XCTAssertFalse(small.isExporting, "保存の画面を開かない")
+        XCTAssertNil(small.exportDocument)
+        XCTAssertEqual(small.message, PersonalBackupError.tooLarge.exportMessage)
+        XCTAssertTrue(small.message?.contains("10MB") == true)
+        // 本当の上限（10MB）を超えるバックアップ
+        let huge = emptyStore()
+        huge.add([item(String(repeating: "あ", count: 3_600_000), .todo)])
+        let hugeData = try PersonalBackupCoding.encode(huge.makePersonalBackup(now: build28Now))
+        XCTAssertGreaterThan(hugeData.count, PersonalBackup.maxFileBytes)
+        XCTAssertEqual(PersonalBackupCoding.exportData(huge.makePersonalBackup(now: build28Now)).failure, .tooLarge)
+        let hugeViewModel = BackupRestoreViewModel(store: huge, now: { build28Now })
+        XCTAssertFalse(hugeViewModel.requestSave())
+        XCTAssertFalse(hugeViewModel.isExporting)
+        XCTAssertNil(hugeViewModel.exportDocument)
+        // 正しくない値（以前のデータに金額 0 円の支出があるなど）
+        let invalid = LifeStore(items: [], expenses: [Expense(title: "テストの0円", amount: 0, category: .food, date: TestDates.make(2026, 11, 3))],
+                                lists: [], inbox: [], memories: [], frequentPurchases: [], habits: [])
+        let invalidViewModel = BackupRestoreViewModel(store: invalid, now: { build28Now })
+        XCTAssertFalse(invalidViewModel.requestSave())
+        XCTAssertFalse(invalidViewModel.isExporting)
+        XCTAssertEqual(invalidViewModel.message, PersonalBackupError.invalidValue("支出の金額").exportMessage)
+        XCTAssertTrue(invalidViewModel.message?.contains("支出の金額") == true, "具体的な理由")
+        XCTAssertEqual(PersonalState(store), before, "保存しようとしても端末は変わらない")
     }
 
     /// 以前の保存データも読める（保存の形は変えていない）。保存し直しても同じ内容
@@ -622,7 +691,8 @@ final class Build28SafetyTests: XCTestCase {
         let view = build28CodeOnly(try build28Source("LifeOS/Features/Profile/BackupRestoreView.swift"))
         for snippet in [
             "LifeButton(\"バックアップを保存\"", "LifeButton(\"バックアップから復元\"",
-            ".alert(\"バックアップには個人情報が入ります\"", ".fileExporter(", ".fileImporter(", "allowedContentTypes: [.json]",
+            ".alert(\"バックアップには個人情報が入ります\"", ".fileExporter(", "contentTypes: [.json]", ".fileImporter(", "allowedContentTypes: [.json]",
+            "viewModel.cancelSaveConfirmation()",
             "BackupRestoreViewModel.includedTitles", "BackupRestoreViewModel.excludedTitles",
             "バックアップの作成日時", "viewModel.confirmRestore()", "viewModel.cancelRestore()",
             ".accessibilityIdentifier(\"backup.save\")", ".accessibilityIdentifier(\"backup.restore\")",
@@ -630,6 +700,7 @@ final class Build28SafetyTests: XCTestCase {
         ] {
             XCTAssertTrue(view.contains(snippet), snippet)
         }
+        XCTAssertFalse(view.contains("contentType: .json"), "FileDocument と onCancellation では contentTypes（配列）を使う")
         let excluded = BackupRestoreViewModel.excludedTitles.joined()
         for word in ["メモ", "習慣", "Inbox", "保証書", "プロフィール", "わが家で共有", "トークン", "アカウントの識別子"] {
             XCTAssertTrue(excluded.contains(word), word)

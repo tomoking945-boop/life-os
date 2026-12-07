@@ -57,6 +57,11 @@ final class BackupRestoreViewModel {
     private(set) var isRestoring = false
     /// 結果の一言（日本語）
     var message: String?
+    /// ファイルの大きさの上限（保存・読み込みで同じ。テストでは小さくする）
+    @ObservationIgnored var maxFileBytes = PersonalBackup.maxFileBytes
+    /// 確かめ終わった、保存するバイト列（個人情報の確認のあいだだけ持つ）
+    @ObservationIgnored private var checkedExportData: Data?
+    @ObservationIgnored private var checkedExportDate: Date?
 
     init(store: LifeStore, now: @escaping () -> Date = { LifeCalendar.now }) {
         self.store = store
@@ -65,27 +70,44 @@ final class BackupRestoreViewModel {
 
     // MARK: - 保存
 
-    /// 「バックアップを保存」：先に、個人情報が入ることを確かめる
-    func requestSave() {
-        guard !isExporting, !isRestoring else { return }
+    /// 「バックアップを保存」：先にバックアップを作り、復元で読み戻せること（大きさの上限・値の確かめ）を確かめる。
+    /// 読み戻せなければ理由を出して止める（個人情報の確認も保存の画面も出さない）。読み戻せれば、個人情報が入ることを確かめる
+    @discardableResult
+    func requestSave() -> Bool {
+        guard !isExporting, !isRestoring else { return false }
         message = nil
-        isConfirmingSave = true
+        checkedExportData = nil
+        let date = now()
+        switch PersonalBackupCoding.exportData(store.makePersonalBackup(now: date), limit: maxFileBytes) {
+        case .failure(let error):
+            message = error.exportMessage
+            return false
+        case .success(let data):
+            checkedExportData = data
+            checkedExportDate = date
+            isConfirmingSave = true
+            return true
+        }
     }
 
-    /// 確かめたあと：バックアップを作って、保存先を選ぶ画面を出す
+    /// 個人情報の確認のあと：確かめ終わったバックアップで、保存先を選ぶ画面を出す
     @discardableResult
     func prepareExport() -> Bool {
         isConfirmingSave = false
-        guard !isExporting, !isRestoring else { return false }
-        let date = now()
-        guard let data = try? PersonalBackupCoding.encode(store.makePersonalBackup(now: date)) else {
-            message = PersonalBackupError.encodingFailed.message
-            return false
-        }
+        guard !isExporting, !isRestoring, let data = checkedExportData, let date = checkedExportDate else { return false }
+        checkedExportData = nil
+        checkedExportDate = nil
         exportDocument = PersonalBackupDocument(data: data)
         exportFileName = PersonalBackup.fileName(for: date).replacingOccurrences(of: ".json", with: "")
         isExporting = true
         return true
+    }
+
+    /// 個人情報の確認でやめた（確かめ終わったバイト列も捨てる）
+    func cancelSaveConfirmation() {
+        isConfirmingSave = false
+        checkedExportData = nil
+        checkedExportDate = nil
     }
 
     /// 保存の画面が閉じた（保存した・できなかった）
@@ -129,7 +151,7 @@ final class BackupRestoreViewModel {
     /// 選んだファイルを読む（大きさの上限を決めて読み、すべてを確かめてから確認を出す。端末は変えない）
     func importFile(at url: URL) {
         isImporting = false
-        switch PersonalBackupReader.readData(from: url) {
+        switch PersonalBackupReader.readData(from: url, limit: maxFileBytes) {
         case .failure(let error):
             fail(error)
         case .success(let data):
@@ -139,7 +161,7 @@ final class BackupRestoreViewModel {
 
     /// 読んだバイト列を確かめて、確認を出す（端末は変えない）
     func importData(_ data: Data) {
-        switch PersonalBackupReader.parse(data) {
+        switch PersonalBackupReader.parse(data, limit: maxFileBytes) {
         case .failure(let error):
             fail(error)
         case .success(let backup):

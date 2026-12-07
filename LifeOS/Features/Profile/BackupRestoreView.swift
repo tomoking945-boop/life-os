@@ -64,14 +64,16 @@ struct BackupRestoreView: View {
         // 保存の前の確認：個人情報が入ること
         .alert("バックアップには個人情報が入ります", isPresented: $viewModel.isConfirmingSave) {
             Button("保存先を選ぶ") { viewModel.prepareExport() }
-            Button("キャンセル", role: .cancel) {}
+            Button("キャンセル", role: .cancel) { viewModel.cancelSaveConfirmation() }
         } message: {
             Text("予定・ToDo・買い物の名前、支出の店名・金額・商品名などが、暗号化されていない JSON のファイルに入ります。保存先は次の画面で選びます。人に渡したり、共有のフォルダに置いたりしないでください。")
         }
+        // FileDocument と onCancellation を一緒に使う iOS 17 の形は contentTypes（配列）。
+        // contentType（1つ）だと WritableDocument 向けの形に決まってしまい、コンパイルできない（2026-12-07 修正）
         .fileExporter(
             isPresented: $viewModel.isExporting,
             document: viewModel.exportDocument,
-            contentType: .json,
+            contentTypes: [.json],
             defaultFilename: viewModel.exportFileName
         ) { result in
             switch result {

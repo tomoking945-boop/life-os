@@ -145,6 +145,26 @@ enum PersonalBackupCoding {
     static func encode(_ backup: PersonalBackup) throws -> Data {
         try encoder().encode(backup)
     }
+
+    /// 保存するバイト列を作る。取り込み側と同じ大きさの上限・確かめ方で読み戻せることを、保存の画面を開く前に確かめる
+    /// （読み戻せないファイルを「保存できた」として渡さない）
+    static func exportData(_ backup: PersonalBackup, limit: Int = PersonalBackup.maxFileBytes) -> Result<Data, PersonalBackupError> {
+        guard let data = try? encode(backup) else { return .failure(.encodingFailed) }
+        guard data.count <= limit else { return .failure(.tooLarge) }
+        switch PersonalBackupReader.parse(data, limit: limit) {
+        case .failure(let error):
+            return .failure(error)
+        case .success(let restored):
+            // 件数がそろっていること（読み戻すと欠ける記録が無い）
+            guard restored.items.count == backup.items.count,
+                  restored.expenses.count == backup.expenses.count,
+                  restored.lineItems.count == backup.lineItems.count,
+                  restored.monthlyBudgets.count == backup.monthlyBudgets.count,
+                  restored.recurringTemplates.count == backup.recurringTemplates.count,
+                  restored.recurringOccurrences.count == backup.recurringOccurrences.count else { return .failure(.encodingFailed) }
+            return .success(data)
+        }
+    }
 }
 
 /// 読み込めなかった・保存できなかった理由（日本語。中身・名前・金額は入れない）
@@ -165,6 +185,18 @@ enum PersonalBackupError: Error, Equatable {
     case saveFailed
     /// バックアップを作れなかった
     case encodingFailed
+
+    /// 書き出し（保存）のときの理由。復元で読み込めないファイルは渡さない
+    var exportMessage: String {
+        switch self {
+        case .tooLarge:
+            return "バックアップが \(PersonalBackup.maxFileBytes / 1024 / 1024)MB を超えるため保存しませんでした（復元で読み込めないファイルになるため）。端末のデータは変わっていません。"
+        case .invalidValue(let what):
+            return "記録の中に、復元で読み込めない値（\(what)）があるため保存しませんでした。その記録を直してからもう一度お試しください。端末のデータは変わっていません。"
+        default:
+            return PersonalBackupError.encodingFailed.message
+        }
+    }
 
     var message: String {
         switch self {
@@ -226,12 +258,9 @@ enum PersonalBackupReader {
 
 /// バックアップの値をすべて確かめる（どれか1つでも正しくなければ、そのファイルは使わない）
 enum PersonalBackupValidator {
-    /// 日時の範囲（1900年〜2200年。壊れた値・極端な値を断る）
-    static let dateRange: ClosedRange<Date> = Date(timeIntervalSince1970: -2_208_988_800)...Date(timeIntervalSince1970: 7_258_118_400)
-    /// 予定・ToDo・買い物の名前の上限（共有の項目と同じ 200 文字）
-    static let maxItemTitleLength = 200
-    /// 支出の名前の上限（共有の支出と同じ 200 文字）
-    static let maxExpenseTitleLength = 200
+    /// 日時の範囲（西暦1年〜9999年。ISO 8601 の4桁の年で書ける範囲。壊れた値・極端な値を断る）
+    /// （2026-12-07 修正：初めは 1900〜2200年にしていたが、アプリで保存できる日付を断らないよう、書ける範囲すべてにした）
+    static let dateRange: ClosedRange<Date> = Date(timeIntervalSince1970: -62_135_596_800)...Date(timeIntervalSince1970: 253_402_300_799)
     /// 戻せる項目の種類
     static let itemKinds: Set<LifeItemKind> = [.event, .todo, .shopping]
 
@@ -243,7 +272,7 @@ enum PersonalBackupValidator {
         for item in backup.items {
             guard itemIDs.insert(item.id).inserted else { return "予定・ToDo・買い物の ID の重複" }
             guard let kind = LifeItemKind(rawValue: item.kind), itemKinds.contains(kind) else { return "予定・ToDo・買い物の種類" }
-            guard validTitle(item.title, max: maxItemTitleLength) else { return "予定・ToDo・買い物の名前" }
+            guard validTitle(item.title) else { return "予定・ToDo・買い物の名前" }
             guard dateRange.contains(item.date),
                   item.deferredTo.map(dateRange.contains) ?? true,
                   item.droppedAt.map(dateRange.contains) ?? true else { return "予定・ToDo・買い物の日時" }
@@ -254,7 +283,7 @@ enum PersonalBackupValidator {
         var expenseIDs: Set<UUID> = []
         for expense in backup.expenses {
             guard expenseIDs.insert(expense.id).inserted else { return "支出の ID の重複" }
-            guard validTitle(expense.title, max: maxExpenseTitleLength) else { return "支出の名前" }
+            guard validTitle(expense.title) else { return "支出の名前" }
             guard (1...ExpenseLineItemRules.maxAmount).contains(expense.amount) else { return "支出の金額" }
             guard ExpenseCategory(rawValue: expense.category) != nil else { return "支出のカテゴリー" }
             guard dateRange.contains(expense.date) else { return "支出の日付" }
@@ -299,9 +328,11 @@ enum PersonalBackupValidator {
         return nil
     }
 
-    private static func validTitle(_ title: String, max: Int) -> Bool {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && trimmed == title && title.unicodeScalars.count <= max
+    /// 予定・ToDo・買い物・支出の名前：空（空白だけ）でなければよい。
+    /// アプリの「自分だけ」の記録は空でなければ保存できるので、共有向けの文字数の上限（200文字）では断らない・切り詰めない。
+    /// 前後の空白・改行もそのまま往復させる（2026-12-07 修正）。大きすぎるファイルは、ファイルの大きさの上限で断る
+    private static func validTitle(_ title: String) -> Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     static func lineItem(from record: PersonalBackup.LineItemRecord) -> ExpenseLineItem? {
