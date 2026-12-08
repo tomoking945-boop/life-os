@@ -79,8 +79,9 @@ describe('Build 21：商品明細のルール（形）', () => {
 
   it('共有の支出は、商品明細が残っているあいだは消せない（明細だけが残らない）', () => {
     assert.match(expenseBlock, /allow delete: if isMember\(groupID\)\s*&& !existsAfter\(\/databases\/\$\(database\)\/documents\/groups\/\$\(groupID\)\/expenseLineItems\/\$\(expenseID\)\);/);
-    // 支出そのものの形（9項目）は変えていない
-    assert.match(expenseBlock, /keys\(\)\.hasOnly\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'\s*\]\)/);
+    // 支出そのものの必須の形（9項目）は変えていない（Build 29 で任意の用途 purpose だけを hasOnly に足した）
+    assert.match(expenseBlock, /keys\(\)\.hasOnly\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt',\s*'purpose'\s*\]\)/);
+    assert.match(expenseBlock, /keys\(\)\.hasAll\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'\s*\]\)/);
   });
 
   it('商品明細に、レシートの写真・全文・候補・信頼度・位置・メール・端末・トークンの項目は無い', () => {

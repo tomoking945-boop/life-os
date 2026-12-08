@@ -61,7 +61,8 @@ final class FirestoreSharedExpensesBackend: SharedExpensesBackend {
     }
 
     func update(groupID: String, id: UUID, fields: [String: SharedItemValue], completion: @escaping (SharedItemsFailure?) -> Void) {
-        guard let data = firestoreData(fields) else {
+        // Build 29：変えるときの .null は「その項目を消す」（利用者が用途を空にしたときだけ送られる）
+        guard let data = firestoreData(fields, nullDeletesField: true) else {
             completion(.notSignedIn)
             return
         }
@@ -82,8 +83,9 @@ final class FirestoreSharedExpensesBackend: SharedExpensesBackend {
         }
     }
 
-    /// 決まった値を Firestore の値にする。サインインしていなければ nil（送らない）
-    private func firestoreData(_ fields: [String: SharedItemValue]) -> [String: Any]? {
+    /// 決まった値を Firestore の値にする。サインインしていなければ nil（送らない）。
+    /// nullDeletesField（変えるとき）は .null を FieldValue.delete() にする（作るときは .null を送らない）
+    private func firestoreData(_ fields: [String: SharedItemValue], nullDeletesField: Bool = false) -> [String: Any]? {
         guard let uid = Auth.auth().currentUser?.uid else { return nil }
         var data: [String: Any] = [:]
         for (key, value) in fields {
@@ -92,7 +94,7 @@ final class FirestoreSharedExpensesBackend: SharedExpensesBackend {
             case .bool(let flag): data[key] = flag
             case .int(let number): data[key] = number
             case .date(let date): data[key] = Timestamp(date: date)
-            case .null: data[key] = NSNull()
+            case .null: data[key] = nullDeletesField ? FieldValue.delete() : NSNull()
             case .serverTimestamp: data[key] = FieldValue.serverTimestamp()
             case .currentUser: data[key] = uid
             }

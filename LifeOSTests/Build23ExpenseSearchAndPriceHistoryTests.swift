@@ -704,7 +704,8 @@ final class Build23PerformanceAndPrivacyTests: XCTestCase {
         }
         let defaults = UserDefaults.standard.dictionaryRepresentation().values.map { "\($0)" }.joined(separator: "\n")
         XCTAssertFalse(defaults.contains("検索だけの言葉"))
-        XCTAssertEqual(Set(Mirror(reflecting: try XCTUnwrap(store.expenses.first)).children.compactMap(\.label)), ["id", "title", "amount", "category", "date", "ownership"], "支出の項目は増やさない")
+        // 2026-12-08 Build 29：利用者が自分で入れる任意の用途（purpose）を足した（読み取りの候補・写真などは今も足していない）
+        XCTAssertEqual(Set(Mirror(reflecting: try XCTUnwrap(store.expenses.first)).children.compactMap(\.label)), ["id", "title", "amount", "category", "date", "ownership", "purpose"], "支出の項目は増やさない")
 
         for path in [
             "LifeOS/Core/Utilities/ExpenseSearch.swift",

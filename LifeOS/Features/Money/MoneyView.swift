@@ -607,6 +607,8 @@ struct MoneyView: View {
 enum ExpenseEditorField: Hashable {
     case title
     case amount
+    /// 用途（任意。Build 29）
+    case purpose
 }
 
 /// 支出の追加・編集（タイトル・金額・カテゴリー・日付・保存先。編集では削除も）
@@ -667,6 +669,24 @@ struct ExpenseEditorSheet: View {
                         // レシートから：金額が空のままでは保存できない（推測した金額は入れない。Build 18）
                         Text("金額を入れると保存できます（1〜999,999,999 円）。")
                     }
+                }
+
+                // 用途（任意。Build 29）。自分で決める1行。レシート・定期支出の確認でも手で入れる（自動では入れない）
+                Section {
+                    TextField("例：旅行・子どもの学用品", text: $draft.purposeText)
+                        .focused($focusedField, equals: .purpose)
+                        .submitLabel(.done)
+                        .onSubmit { focusedField = nil }
+                        .frame(minHeight: LifeSpacing.minTapTarget)
+                        .accessibilityLabel("用途（任意）")
+                        .accessibilityHint("空欄のままでも保存できます。\(ExpensePurpose.maxLength)文字までの1行です")
+                        .accessibilityIdentifier("money.expense.purpose")
+                } header: {
+                    Text("用途（任意）")
+                } footer: {
+                    Text(viewModel.purposeNote(for: draft))
+                        .foregroundStyle(draft.purposeProblem == nil ? LifeColors.secondaryText : LifeColors.text)
+                        .accessibilityIdentifier("money.expense.purposeNote")
                 }
 
                 // 店名の候補（Build 19）。レシートから開いたときだけ。タップでタイトル欄へ入れる

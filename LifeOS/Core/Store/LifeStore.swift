@@ -312,10 +312,12 @@ final class LifeStore {
             }
         let templates = personalRecurringTemplates.filter { $0.ownership == .personal }.sorted { $0.id.uuidString < $1.id.uuidString }
         let templateIDs = Set(templates.map(\.id))
+        // Build 29：用途が1件でもあれば版 2（Build 28 のアプリは読まない＝用途が黙って消えない）。無ければ版 1
+        let containsPurpose = expenses.contains { $0.purpose != nil }
         return PersonalBackup(
             app: PersonalBackup.appIdentifier,
             kind: PersonalBackup.kindIdentifier,
-            formatVersion: PersonalBackup.currentFormatVersion,
+            formatVersion: containsPurpose ? PersonalBackup.purposeFormatVersion : PersonalBackup.currentFormatVersion,
             createdAt: now,
             items: items.map { item in
                 PersonalBackup.Item(
@@ -326,7 +328,7 @@ final class LifeStore {
             },
             expenses: expenses.map { expense in
                 PersonalBackup.ExpenseRecord(id: expense.id, title: expense.title, amount: expense.amount,
-                                             category: expense.category.rawValue, date: expense.date)
+                                             category: expense.category.rawValue, date: expense.date, purpose: expense.purpose)
             },
             lineItems: lineItems,
             monthlyBudgets: personalMonthlyBudgets.sorted { $0.key < $1.key }.map { month, plan in
@@ -1345,9 +1347,10 @@ final class LifeStore {
               SharedExpensePayload.canShare(updated) else { return false }
         var shared = updated
         shared.ownership = .shared
+        let previousPurpose = householdExpenses[index].purpose
         householdExpenses[index] = shared
         if pendingSharedExpenseCreates[shared.id] != nil { pendingSharedExpenseCreates[shared.id] = shared }
-        sync.updateSharedExpense(shared)
+        sync.updateSharedExpense(shared, previousPurpose: previousPurpose)
         return true
     }
 

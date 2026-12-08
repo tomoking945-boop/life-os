@@ -18,8 +18,14 @@ struct PersonalBackup: Codable, Equatable {
     static let appIdentifier = "kurashi-os"
     /// ファイルの種類
     static let kindIdentifier = "personal-backup"
-    /// 形式の版（読めるのはこの版だけ）
+    /// 形式の版（用途の無いバックアップ。Build 28 から）
     static let currentFormatVersion = 1
+    /// 形式の版 2（Build 29）：支出の用途（purpose）を持つ。用途が1件でもあるバックアップだけを 2 にする。
+    /// Build 28 のアプリは版 2 を「新しい版のアプリで作られた」として読まないので、用途だけが黙って消えることは無い。
+    /// 用途が1件も無ければ今までどおり版 1（Build 28 のアプリでも読める）
+    static let purposeFormatVersion = 2
+    /// このアプリが読める版
+    static let supportedFormatVersions: ClosedRange<Int> = 1...2
     /// 読み込むファイルの大きさの上限（10MB。これより大きいファイルは読まない）
     static let maxFileBytes = 10 * 1024 * 1024
 
@@ -56,7 +62,12 @@ struct PersonalBackup: Codable, Equatable {
         var amount: Int
         var category: String
         var date: Date
+        /// 用途（Build 29。版 2 だけ。無ければ書かない＝未設定）
+        var purpose: String? = nil
     }
+
+    /// 用途があるか（あれば版 2 にする）
+    var containsPurpose: Bool { expenses.contains { $0.purpose != nil } }
 
     /// 自分だけの支出の商品明細（どの支出の明細かを expenseID で持つ）
     struct LineItemRecord: Codable, Equatable {
@@ -205,7 +216,7 @@ enum PersonalBackupError: Error, Equatable {
         case .unrelatedFile:
             return "くらしOS のバックアップではないファイルです。端末のデータは変わっていません。"
         case .unsupportedVersion(let version):
-            return version > PersonalBackup.currentFormatVersion
+            return version > PersonalBackup.supportedFormatVersions.upperBound
                 ? "新しい版のアプリで作られたバックアップのため読み込めません（形式 \(version)）。アプリを最新にしてからお試しください。"
                 : "対応していない形式のバックアップです（形式 \(version)）。端末のデータは変わっていません。"
         case .tooLarge:
@@ -247,7 +258,7 @@ enum PersonalBackupReader {
               header["app"] as? String == PersonalBackup.appIdentifier,
               header["kind"] as? String == PersonalBackup.kindIdentifier else { return .failure(.unrelatedFile) }
         guard let version = header["formatVersion"] as? Int else { return .failure(.corrupted) }
-        guard version == PersonalBackup.currentFormatVersion else { return .failure(.unsupportedVersion(version)) }
+        guard PersonalBackup.supportedFormatVersions.contains(version) else { return .failure(.unsupportedVersion(version)) }
         guard let backup = try? PersonalBackupCoding.decoder().decode(PersonalBackup.self, from: data) else {
             return .failure(.corrupted)
         }
@@ -267,6 +278,9 @@ enum PersonalBackupValidator {
     /// 正しくない値の種類（正しければ nil）
     static func problem(in backup: PersonalBackup) -> String? {
         guard dateRange.contains(backup.createdAt) else { return "作成日時" }
+        // 版と用途（Build 29）：版 1 は用途を持たない。用途は版 2 だけ（Build 28 のアプリで黙って消えないように）
+        guard PersonalBackup.supportedFormatVersions.contains(backup.formatVersion) else { return "形式の版" }
+        if backup.formatVersion == PersonalBackup.currentFormatVersion, backup.containsPurpose { return "形式 1 のバックアップの用途" }
         // 予定・ToDo・買い物
         var itemIDs: Set<UUID> = []
         for item in backup.items {
@@ -287,6 +301,7 @@ enum PersonalBackupValidator {
             guard (1...ExpenseLineItemRules.maxAmount).contains(expense.amount) else { return "支出の金額" }
             guard ExpenseCategory(rawValue: expense.category) != nil else { return "支出のカテゴリー" }
             guard dateRange.contains(expense.date) else { return "支出の日付" }
+            if let purpose = expense.purpose, !ExpensePurpose.isAcceptable(purpose) { return "支出の用途" }
         }
         // 商品明細
         var lineItemIDs: Set<UUID> = []

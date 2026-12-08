@@ -54,6 +54,7 @@
 - [月次レポート・支出推移（Build 26）](docs/BUILD_26_MONTHLY_SPENDING_REPORT.md)
 - [家計簿の CSV の書き出し（Build 27）](docs/BUILD_27_EXPENSE_CSV_EXPORT.md)
 - [個人データのバックアップ・復元（Build 28）](docs/BUILD_28_PERSONAL_BACKUP_RESTORE.md)
+- [家計簿の用途欄（Build 29）](docs/BUILD_29_EXPENSE_PURPOSE.md)
 
 ## UIプロトタイプの動かし方
 

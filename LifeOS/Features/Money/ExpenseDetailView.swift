@@ -85,6 +85,11 @@ struct ExpenseDetailSheet: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(expense.title)、合計 \(LifeFormatters.yenSpoken(expense.amount))")
                 LabeledContent("カテゴリー", value: expense.category.label)
+                // Build 29：用途は、値があるときだけ静かに出す
+                if let purpose = expense.purpose {
+                    LabeledContent("用途", value: purpose)
+                        .accessibilityIdentifier("money.detail.purpose")
+                }
                 LabeledContent("日付", value: LifeFormatters.shortDate(expense.date))
                 HStack(spacing: LifeSpacing.xs) {
                     Text("保存先")

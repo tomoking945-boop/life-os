@@ -212,7 +212,7 @@ enum PersonalBackupPlanner {
             }
             guard let category = ExpenseCategory(rawValue: record.category) else { continue }
             plan.expenses.append(Expense(id: record.id, title: record.title, amount: record.amount, category: category,
-                                         date: record.date, ownership: .personal))
+                                         date: record.date, ownership: .personal, purpose: record.purpose))
             addedExpenseIDs.insert(record.id)
             plan.add(.expenses)
         }

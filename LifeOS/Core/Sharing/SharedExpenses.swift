@@ -18,6 +18,9 @@ import Observation
 // - UID・トークン・金額・支出名はログに出さない
 // - Build 21（2026-11-08）：共有の支出の商品明細は groups/{groupID}/expenseLineItems/{expenseID}（SharedExpenseLineItems.swift）。
 //   支出の9項目は変えない。支出を作ったあとに明細を置き、明細を消してから支出を消す（明細だけが残らない）
+// - Build 29（2026-12-08）：任意の用途（purpose）を足した。値があるときだけ送る（必須の9項目は変えない）。
+//   変えるときは、値があれば送り、利用者が用途を空にしたとき（前は値があった）だけ「項目を消す」を送る。
+//   用途を送らない古い版の更新（updateData）では、文書の用途は残る
 
 /// groups/{groupID}/expenses/{expenseID} に書く内容・読む内容
 enum SharedExpensePayload {
@@ -33,10 +36,11 @@ enum SharedExpensePayload {
         !SharedItemPayload.title(expense.title).isEmpty && (1...maxAmount).contains(expense.amount)
     }
 
-    /// 作るときに送る項目（決まった項目だけ）。共有できない支出なら nil
+    /// 作るときに送る項目（決まった項目だけ）。共有できない支出なら nil。
+    /// Build 29：用途は値があるときだけ送る（無ければ項目を作らない）
     static func createFields(for expense: Expense) -> [String: SharedItemValue]? {
         guard canShare(expense) else { return nil }
-        return [
+        var fields: [String: SharedItemValue] = [
             "schemaVersion": .int(schemaVersion),
             "title": .string(title(expense.title)),
             "amount": .int(expense.amount),
@@ -47,12 +51,16 @@ enum SharedExpensePayload {
             "createdAt": .serverTimestamp,
             "updatedAt": .serverTimestamp,
         ]
+        if let purpose = sharedPurpose(expense.purpose) { fields["purpose"] = .string(purpose) }
+        return fields
     }
 
-    /// 変えるときに送る項目（作成者・作成日時・schemaVersion は送らない＝変えない）
-    static func updateFields(for expense: Expense) -> [String: SharedItemValue]? {
+    /// 変えるときに送る項目（作成者・作成日時・schemaVersion は送らない＝変えない）。
+    /// Build 29：用途は、値があれば送る。利用者が用途を空にしたとき（clearingPurpose）だけ .null（Firestore では「項目を消す」）を送る。
+    /// どちらでもなければ用途を送らない（文書の用途はそのまま）
+    static func updateFields(for expense: Expense, clearingPurpose: Bool = false) -> [String: SharedItemValue]? {
         guard canShare(expense) else { return nil }
-        return [
+        var fields: [String: SharedItemValue] = [
             "title": .string(title(expense.title)),
             "amount": .int(expense.amount),
             "category": .string(expense.category.rawValue),
@@ -60,6 +68,18 @@ enum SharedExpensePayload {
             "updatedBy": .currentUser,
             "updatedAt": .serverTimestamp,
         ]
+        if let purpose = sharedPurpose(expense.purpose) {
+            fields["purpose"] = .string(purpose)
+        } else if clearingPurpose {
+            fields["purpose"] = .null
+        }
+        return fields
+    }
+
+    /// 共有の文書に送れる用途（Security Rules と同じ判定。送れない値は送らない）
+    static func sharedPurpose(_ purpose: String?) -> String? {
+        guard let purpose, ExpensePurpose.isAcceptable(purpose) else { return nil }
+        return purpose
     }
 
     static func title(_ text: String) -> String {
@@ -78,7 +98,9 @@ enum SharedExpensePayload {
               let date = data["date"] as? Date else {
             return nil
         }
-        return Expense(id: id, title: title, amount: amount, category: category, date: date, ownership: .shared)
+        // Build 29：用途は任意。無い・文字でない・決まりに合わない値は未設定として読む（支出そのものは表示する）
+        let purpose = (data["purpose"] as? String).flatMap { ExpensePurpose.isAcceptable($0) ? $0 : nil }
+        return Expense(id: id, title: title, amount: amount, category: category, date: date, ownership: .shared, purpose: purpose)
     }
 }
 
@@ -143,7 +165,8 @@ protocol HouseholdExpenseSyncing: AnyObject {
     /// 作る。convertingPersonal は「自分だけの支出を共有に変える」とき（保存が確かめられてから端末の支出を片付ける）。
     /// lineItems は一緒に共有する商品明細（Build 21。無ければ空）
     func createSharedExpense(_ expense: Expense, convertingPersonal: Bool, lineItems: [ExpenseLineItem])
-    func updateSharedExpense(_ expense: Expense)
+    /// Build 29：previousPurpose は変える前の用途（利用者が用途を空にしたときだけ、共有の文書の用途を消すため）
+    func updateSharedExpense(_ expense: Expense, previousPurpose: String?)
     /// 消す。keepingPersonalCopy は「共有を自分だけに変える」とき（失敗したら端末の写しを片付けて共有のまま残す）。
     /// 商品明細を先に消してから支出を消す（Build 21）。lineItems は失敗したときに戻す明細
     func deleteSharedExpense(_ expense: Expense, keepingPersonalCopy: Bool, lineItems: [ExpenseLineItem])
@@ -428,9 +451,10 @@ final class SharedExpensesService: HouseholdExpenseSyncing {
         }
     }
 
-    func updateSharedExpense(_ expense: Expense) {
+    func updateSharedExpense(_ expense: Expense, previousPurpose: String?) {
+        let clearing = previousPurpose != nil && SharedExpensePayload.sharedPurpose(expense.purpose) == nil
         guard canEditSharedExpenses, let backend, let groupID,
-              let fields = SharedExpensePayload.updateFields(for: expense) else { return }
+              let fields = SharedExpensePayload.updateFields(for: expense, clearingPurpose: clearing) else { return }
         backend.update(groupID: groupID, id: expense.id, fields: fields) { [weak self] failure in
             guard let failure else { return }
             self?.lastFailure = failure

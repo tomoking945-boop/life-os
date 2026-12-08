@@ -27,6 +27,8 @@ rules_version = '2';
 //   月ごとの状態は groups/{groupID}/recurringExpenseOccurrences/{templateID}_{YYYY-MM}（決まった7項目）。メンバーだけが読み書きできる。
 //   「追加済み」は、新しい共有の支出と同じ書き込みでだけ作れて、変更・削除できない（同じ月の支出は1件だけ）。
 //   「今月は追加しない」は消せる（未確認に戻す）。docs/BUILD_25_RECURRING_EXPENSES.md
+// - 共有の支出の用途（2026-12-08 Build 29）：groups/{groupID}/expenses の文書だけに、任意の purpose（制御文字が無い1〜60文字）。
+//   必須の項目・読める人・書ける人は変えない。docs/BUILD_29_EXPENSE_PURPOSE.md
 // - 端末トークンは本人だけが登録・削除できる
 // - 招待（invites）・通知の記録（notificationLog）はアプリから読み書きできない（Functions だけ）
 service cloud.firestore {
@@ -186,9 +188,20 @@ service cloud.firestore {
 
       // 共有の支出（2026-11-01 Build 13）。共有 ToDo・買い物（items）とは別の場所・別の形
       match /expenses/{expenseID} {
+        // Build 29（2026-12-08）：任意の用途（purpose）を足した。必須の9項目（hasAll）は変えない。
+        // 用途は、あれば「制御文字が無い1〜60文字の文字列で、空白だけではない」。無くてもよい（以前の支出・用途を入れない支出）。
+        // 用途を送らない古い版の更新（updateData）でも、文書に残っている用途はそのまま通る（消えない）
+        function validExpensePurpose(data) {
+          return !('purpose' in data)
+            || (data.purpose is string
+              && data.purpose.matches('^[^[:cntrl:]]{1,60}$')
+              && data.purpose.trim().size() > 0);
+        }
+
         function validExpense(data) {
           return data.keys().hasOnly([
-              'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+              'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt',
+              'purpose'
             ])
             && data.keys().hasAll([
               'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
@@ -203,7 +216,8 @@ service cloud.firestore {
             && data.createdBy is string
             && data.createdAt is timestamp
             && data.updatedBy == request.auth.uid
-            && data.updatedAt == request.time;
+            && data.updatedAt == request.time
+            && validExpensePurpose(data);
         }
 
         // わが家の設定で「家計簿」がオンか（groups の sharedKinds。変えられるのは updateHousehold だけ）

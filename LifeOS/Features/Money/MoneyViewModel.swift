@@ -33,6 +33,8 @@ struct ExpenseDraft: Equatable, Identifiable {
     var lineItems: [ReceiptLineItem] = []
     /// 定期支出の「今月分を追加」から開いた下書き（Build 25。保存先は設定と同じで変えられない。日付は対象の月の中だけ）
     private(set) var recurring: RecurringExpenseContext?
+    /// 用途（任意。Build 29）。利用者が入れたものだけ（レシート・定期支出からも自動では入れない）。空・空白だけは未設定
+    var purposeText = ""
 
     /// 新しい支出（保存先の初期値は「自分だけ」。入力の内容から共有を選ばない）
     init(newOn date: Date) {
@@ -143,9 +145,22 @@ struct ExpenseDraft: Equatable, Identifiable {
         date = expense.date
         destination = expense.isShared ? .household : .personal
         originalDestination = destination
+        purposeText = expense.purpose ?? ""
     }
 
     var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// 用途の保存できない理由（保存できるなら nil。空欄は保存できる）
+    var purposeProblem: ExpensePurposeProblem? {
+        if case .failure(let problem) = ExpensePurpose.normalized(purposeText) { return problem }
+        return nil
+    }
+
+    /// 保存する用途（前後の空白を除く。空・空白だけは nil）
+    var purpose: String? {
+        if case .success(let value) = ExpensePurpose.normalized(purposeText) { return value }
+        return nil
+    }
 
     /// 金額（1〜999,999,999 円。読めなければ nil）
     var amount: Int? {
@@ -159,8 +174,8 @@ struct ExpenseDraft: Equatable, Identifiable {
         return value
     }
 
-    /// 保存できるか（タイトルがあり、金額が 1〜999,999,999 円）
-    var canSave: Bool { !trimmedTitle.isEmpty && amount != nil }
+    /// 保存できるか（タイトルがあり、金額が 1〜999,999,999 円。Build 29：用途は空欄か、1行・60文字まで）
+    var canSave: Bool { !trimmedTitle.isEmpty && amount != nil && purposeProblem == nil }
 
     /// 保存する内容（保存先は LifeStore が決める）
     func makeExpense() -> Expense? {
@@ -171,7 +186,8 @@ struct ExpenseDraft: Equatable, Identifiable {
             amount: amount,
             category: category,
             date: date,
-            ownership: originalDestination == .household ? .shared : .personal
+            ownership: originalDestination == .household ? .shared : .personal,
+            purpose: purpose
         )
     }
 }
@@ -1031,6 +1047,17 @@ final class MoneyViewModel {
         }
         if let block = sharingBlock { return block.message }
         return "「わが家で共有」にすると、タイトル・金額・カテゴリー・日付がパートナーの画面にも表示されます。予算・レシート・メモは共有しません。"
+    }
+
+    /// 用途の欄の説明（Build 29）。わが家で共有を選んだ・共有の支出を編集するときは、用途も共有されることを保存前に出す
+    func purposeNote(for draft: ExpenseDraft) -> String {
+        if let problem = draft.purposeProblem { return problem.message }
+        // 共有に保存される（新しく共有を選んだ・自分だけから共有へ変える・共有の支出を編集する・共有の定期支出）
+        let sharesPurpose = draft.recurring?.isShared ?? (draft.destination == .household && canChoose(.household, in: draft))
+        if sharesPurpose {
+            return "用途も、わが家のメンバー（オーナー・パートナー）に共有されます。空欄なら共有しません。"
+        }
+        return "「旅行」「子どもの学用品」など、自分で決める用途です（任意・\(ExpensePurpose.maxLength)文字まで）。自分だけの支出では、この iPhone の中だけに保存します。"
     }
 
     /// 保存する。追加は選んだ保存先へ（共有できないときは自分だけ）。編集は、その支出の保存先だけに反映する

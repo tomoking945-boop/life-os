@@ -394,9 +394,10 @@ final class Build28FailureTests: XCTestCase {
     func testUnsupportedVersion() throws {
         let (store, _, _) = filledStore()
         var object = try json(try encode(store.makePersonalBackup(now: build28Now)))
-        object["formatVersion"] = 2
-        XCTAssertEqual(try parse(object).failure, .unsupportedVersion(2))
-        XCTAssertTrue(PersonalBackupError.unsupportedVersion(2).message.contains("新しい版のアプリ"))
+        // 2026-12-08 Build 29：版 2（用途つき）を読めるようにしたため、対応していない新しい版の例を 2 から 3 に変えた
+        object["formatVersion"] = 3
+        XCTAssertEqual(try parse(object).failure, .unsupportedVersion(3))
+        XCTAssertTrue(PersonalBackupError.unsupportedVersion(3).message.contains("新しい版のアプリ"))
         object["formatVersion"] = 0
         XCTAssertEqual(try parse(object).failure, .unsupportedVersion(0))
         object["formatVersion"] = "1"
@@ -725,11 +726,17 @@ final class Build28SafetyTests: XCTestCase {
         XCTAssertEqual(products.count, 6, "外部のライブラリを足していない")
     }
 
-    /// Build 番号は4か所とも 28。Version は 1.0、暗号化の申告は NO、署名は自動のまま。Build 16 は欠番
+    /// Build 番号は4か所とも同じで 28 以上。Version は 1.0、暗号化の申告は NO、署名は自動のまま。Build 16 は欠番
+    /// （2026-12-08 Build 29：Build 番号を 29 に上げたため「28 ちょうど」から「4か所とも同じで 28 以上」に変えた。
+    ///  Build 29 ちょうどは Build29ExpensePurposeTests.testBuildNumberIs29 で確かめる）
     func testBuildNumberIs28() throws {
         let project = try build28Source("LifeOS.xcodeproj/project.pbxproj")
         let lines = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-        XCTAssertEqual(lines.filter { $0.hasPrefix("CURRENT_PROJECT_VERSION =") }, Array(repeating: "CURRENT_PROJECT_VERSION = 28;", count: 4))
+        let versions = lines.filter { $0.hasPrefix("CURRENT_PROJECT_VERSION =") }
+        XCTAssertEqual(versions.count, 4)
+        XCTAssertEqual(Set(versions).count, 1, "4か所とも同じ")
+        let number = Int(versions.first?.replacingOccurrences(of: "CURRENT_PROJECT_VERSION = ", with: "").replacingOccurrences(of: ";", with: "") ?? "") ?? 0
+        XCTAssertGreaterThanOrEqual(number, 28)
         XCTAssertEqual(lines.filter { $0.hasPrefix("MARKETING_VERSION =") }, Array(repeating: "MARKETING_VERSION = 1.0;", count: 4))
         XCTAssertEqual(lines.filter { $0.hasPrefix("INFOPLIST_KEY_ITSAppUsesNonExemptEncryption =") }, Array(repeating: "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;", count: 2))
         XCTAssertEqual(lines.filter { $0.hasPrefix("CODE_SIGN_STYLE =") }, Array(repeating: "CODE_SIGN_STYLE = Automatic;", count: 4))

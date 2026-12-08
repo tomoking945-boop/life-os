@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
 const {
   doc, getDoc, getDocs, collection, collectionGroup, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp,
+  deleteField,
 } = require('firebase/firestore');
 
 let testEnv;
@@ -1603,5 +1604,122 @@ describe('Build 25：わが家で共有の定期支出（groups/{groupID}/recurr
     await assertFails(setDoc(doc(as('alice'), `groups/${GROUP}/monthlyBudgets/${MONTH}`), template('alice')));
     await assertFails(setDoc(doc(as('alice'), `users/alice/recurringExpenses/${TEMPLATE}`), template('alice')), '自分だけの定期支出の置き場所は無い');
     await assertFails(setDoc(doc(as('alice'), `groups/${GROUP}/notificationLog/${TEMPLATE}`), template('alice')));
+  });
+});
+
+describe('Build 29：共有の支出の用途（groups/{groupID}/expenses の任意の purpose）', () => {
+  const ID1 = 'E621E1F8-C36C-495A-93FC-0C247A3E6E5F';
+  const ID2 = '0F8FAD5B-D9CB-469F-A165-70867728950E';
+  const TEMPLATE = 'D3B07384-D113-4EC5-A2A8-1A0F8E2B5C11';
+  const MONTH = '2026-12';
+  const path = (id, group = GROUP) => `groups/${group}/expenses/${id}`;
+
+  /** アプリ（SharedExpensePayload.createFields）が作る形：必須の9項目。用途は入れたときだけ */
+  function expense(uid, overrides = {}) {
+    return {
+      schemaVersion: 1, title: 'テストの文具店', amount: 1200, category: 'other',
+      date: Timestamp.fromDate(new Date('2026-12-08T00:00:00+09:00')),
+      createdBy: uid, updatedBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...overrides,
+    };
+  }
+
+  /** 新しい版の更新（updateFields：6項目＋用途） */
+  function update(uid, overrides = {}) {
+    return {
+      title: 'テストの文具店', amount: 1300, category: 'other', date: Timestamp.fromDate(new Date('2026-12-08T00:00:00+09:00')),
+      updatedBy: uid, updatedAt: serverTimestamp(), ...overrides,
+    };
+  }
+
+  async function stored(id) {
+    let data;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      data = (await getDoc(doc(context.firestore(), path(id)))).data();
+    });
+    return data;
+  }
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), `groups/${GROUP}`), { sharedKinds: ['todo', 'shopping', 'money'] });
+    });
+  });
+
+  it('用途つき・用途なしの作成ができ、パートナーが用途を読める（日本語・60文字・絵文字）', async () => {
+    await assertSucceeds(setDoc(doc(as('alice'), path(ID1)), expense('alice', { purpose: '子どもの学用品' })));
+    await assertSucceeds(setDoc(doc(as('bob'), path(ID2)), expense('bob')), '用途なし（以前と同じ9項目）');
+    assert.equal((await getDoc(doc(as('bob'), path(ID1)))).data().purpose, '子どもの学用品');
+    assert.equal((await getDoc(doc(as('alice'), path(ID2)))).data().purpose, undefined);
+    await assertSucceeds(updateDoc(doc(as('bob'), path(ID1)), update('bob', { purpose: 'あ'.repeat(60) })), '60文字まで');
+    await assertSucceeds(updateDoc(doc(as('bob'), path(ID1)), update('bob', { purpose: '誕生日プレゼント🎁' })));
+  });
+
+  it('決まりに合わない用途は断る（61文字・改行・制御文字・空・空白だけ・文字でない）', async () => {
+    const bad = ['あ'.repeat(61), '旅行\n京都', '旅行\u0007', '旅行\t', '', '   ', 123, true, null, ['旅行'], { name: '旅行' }];
+    for (const purpose of bad) {
+      await assertFails(setDoc(doc(as('alice'), path(ID1)), expense('alice', { purpose })), JSON.stringify(purpose));
+    }
+    await assertSucceeds(setDoc(doc(as('alice'), path(ID1)), expense('alice', { purpose: '旅行' })));
+    for (const purpose of bad) {
+      await assertFails(updateDoc(doc(as('bob'), path(ID1)), update('bob', { purpose })), JSON.stringify(purpose));
+    }
+    assert.equal((await stored(ID1)).purpose, '旅行', '断られた更新で変わらない');
+  });
+
+  it('用途に触れない更新（古い版の updateData と同じ6項目）では、用途は消えない', async () => {
+    await assertSucceeds(setDoc(doc(as('alice'), path(ID1)), expense('alice', { purpose: '旅行' })));
+    await assertSucceeds(updateDoc(doc(as('bob'), path(ID1)), update('bob', { title: 'テストの名前を変えた' })));
+    const data = await stored(ID1);
+    assert.equal(data.purpose, '旅行');
+    assert.equal(data.title, 'テストの名前を変えた');
+    assert.equal(data.amount, 1300);
+  });
+
+  it('新しい版で用途を消したとき（deleteField）だけ消える。消したあとも必須の9項目は残る', async () => {
+    await assertSucceeds(setDoc(doc(as('alice'), path(ID1)), expense('alice', { purpose: '旅行' })));
+    await assertSucceeds(updateDoc(doc(as('bob'), path(ID1)), update('bob', { purpose: deleteField() })));
+    const data = await stored(ID1);
+    assert.equal('purpose' in data, false);
+    assert.deepEqual(Object.keys(data).sort(), [
+      'amount', 'category', 'createdAt', 'createdBy', 'date', 'schemaVersion', 'title', 'updatedAt', 'updatedBy',
+    ]);
+    await assertSucceeds(updateDoc(doc(as('alice'), path(ID1)), update('alice', { purpose: '家族旅行' })), 'もう一度入れられる');
+    assert.equal((await stored(ID1)).purpose, '家族旅行');
+  });
+
+  it('必須の項目・権限は変わらない（用途があっても必須の項目を欠いた支出・知らない項目・メンバーでない人は断る）', async () => {
+    const { title, ...noTitle } = expense('alice', { purpose: '旅行' });
+    assert.equal(title, 'テストの文具店');
+    await assertFails(setDoc(doc(as('alice'), path(ID1)), noTitle), 'タイトルは必須のまま');
+    await assertFails(setDoc(doc(as('alice'), path(ID1)), expense('alice', { purpose: '旅行', memo: 'メモ' })), '知らない項目は今までどおり断る');
+    await assertFails(setDoc(doc(as('alice'), path(ID1)), expense('alice', { purposes: '旅行' })), '名前の違う項目も断る');
+    await assertSucceeds(setDoc(doc(as('alice'), path(ID1)), expense('alice', { purpose: '旅行' })));
+    const mallory = as('mallory');
+    await assertFails(getDoc(doc(mallory, path(ID1))));
+    await assertFails(setDoc(doc(mallory, path(ID2)), expense('mallory', { purpose: '旅行' })));
+    await assertFails(updateDoc(doc(mallory, path(ID1)), update('mallory', { purpose: deleteField() })), 'メンバーでない人は消せない');
+    await assertFails(setDoc(doc(testEnv.unauthenticatedContext().firestore(), path(ID2)), expense('anon', { purpose: '旅行' })));
+    await assertFails(setDoc(doc(as('bob'), path(ID2, OTHER_GROUP)), expense('bob', { purpose: '旅行' })), 'ほかのわが家には書けない');
+    await assertFails(updateDoc(doc(as('bob'), path(ID1)), update('bob', { purpose: '旅行', createdBy: 'bob' })), '作成者は変えられないまま');
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), `groups/${GROUP}`), { sharedKinds: ['todo', 'shopping'] });
+    });
+    await assertFails(setDoc(doc(as('bob'), path(ID2)), expense('bob', { purpose: '旅行' })), '家計簿がオフなら作れないまま');
+    await assertSucceeds(updateDoc(doc(as('bob'), path(ID1)), update('bob', { purpose: '家族旅行' })), 'オフのあとも変更できるまま');
+  });
+
+  it('共有の定期支出の「今月分を追加」（一括の書き込み）でも用途を送れる', async () => {
+    await assertSucceeds(setDoc(doc(as('alice'), `groups/${GROUP}/recurringExpenses/${TEMPLATE}`), {
+      schemaVersion: 1, title: '家賃', expectedAmount: 85000, category: 'other', dueDay: 27, startMonthKey: MONTH, isActive: true,
+      createdBy: 'alice', updatedBy: 'alice', createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+    const db = as('alice');
+    const write = writeBatch(db);
+    write.set(doc(db, path(ID1)), expense('alice', { title: '家賃', amount: 85000, purpose: '住まい' }));
+    write.set(doc(db, `groups/${GROUP}/recurringExpenseOccurrences/${TEMPLATE}_${MONTH}`), {
+      schemaVersion: 1, templateID: TEMPLATE, monthKey: MONTH, status: 'created', expenseID: ID1, processedBy: 'alice', processedAt: serverTimestamp(),
+    });
+    await assertSucceeds(write.commit());
+    assert.equal((await stored(ID1)).purpose, '住まい');
   });
 });

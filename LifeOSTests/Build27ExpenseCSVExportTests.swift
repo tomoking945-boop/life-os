@@ -337,7 +337,8 @@ final class Build27PrivacyTests: XCTestCase {
         XCTAssertEqual(rows(outputs[0])[0], expenseHeader)
         XCTAssertEqual(rows(outputs[1])[0], lineItemHeader)
         // 支出・明細のデータにも、写真・全文・候補・UID の項目はもともと無い
-        XCTAssertEqual(Set(Mirror(reflecting: personal).children.compactMap(\.label)), ["id", "title", "amount", "category", "date", "ownership"])
+        // 2026-12-08 Build 29：利用者が自分で入れる任意の用途（purpose）を足した（読み取りの候補・写真などは今も足していない）
+        XCTAssertEqual(Set(Mirror(reflecting: personal).children.compactMap(\.label)), ["id", "title", "amount", "category", "date", "ownership", "purpose"])
         XCTAssertEqual(Set(Mirror(reflecting: ExpenseLineItem(name: "a", amount: 1)).children.compactMap(\.label)), ["id", "name", "quantity", "unitPrice", "amount", "sortOrder"])
         let source = build27CodeOnly(try build27Source("LifeOS/Core/Utilities/ExpenseCSVExporter.swift"))
         // （「uid」は uuidString の一部にもなるので、言葉として探さない）
