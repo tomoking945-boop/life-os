@@ -689,7 +689,7 @@ final class Build22StabilityAndPrivacyTests: XCTestCase {
         }
         let expense = try XCTUnwrap(store.expenses.first)
         // 2026-12-08 Build 29：利用者が自分で入れる任意の用途（purpose）を足した（読み取りの候補・写真などは今も足していない）
-        XCTAssertEqual(Set(Mirror(reflecting: expense).children.compactMap(\.label)), ["id", "title", "amount", "category", "date", "ownership", "purpose"], "支出の項目は増やさない")
+        XCTAssertEqual(Set(Mirror(reflecting: expense).children.compactMap(\.label)), ["id", "title", "amount", "category", "date", "ownership", "purpose", "customCategoryName"], "支出の項目は増やさない")
         let saved = try XCTUnwrap(store.lineItems(for: expense.id).first)
         XCTAssertEqual(Set(Mirror(reflecting: saved).children.compactMap(\.label)), ["id", "name", "quantity", "unitPrice", "amount", "sortOrder"], "明細の項目も増やさない")
         let files = try FileManager.default.contentsOfDirectory(atPath: temporaryDirectory.path)

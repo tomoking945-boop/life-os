@@ -334,7 +334,7 @@ struct TodayView: View {
                     title: item.title,
                     detail: viewModel.registrantDetail(viewModel.timelineDetail(for: item), for: item),
                     isCompleted: item.isCompleted,
-                    tint: viewModel.registrant(for: item)?.tint ?? item.kind.tint,
+                    tint: item.eventColor?.tint ?? viewModel.registrant(for: item)?.tint ?? item.kind.tint,
                     isShared: viewModel.isShared(item),
                     onLater: { viewModel.startPostponing(item) }
                 ) {
@@ -350,7 +350,7 @@ struct TodayView: View {
             title: item.title,
             detail: viewModel.registrantDetail(viewModel.detailText(for: item), for: item),
             isCompleted: item.isCompleted,
-            tint: viewModel.registrant(for: item)?.tint ?? item.kind.tint,
+            tint: item.eventColor?.tint ?? viewModel.registrant(for: item)?.tint ?? item.kind.tint,
             isShared: viewModel.isShared(item),
             onLater: { viewModel.startPostponing(item) }
         ) {

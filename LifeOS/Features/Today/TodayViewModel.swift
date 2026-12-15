@@ -211,7 +211,7 @@ final class TodayViewModel {
     /// 予定の行の補足の前に「自分／パートナー／共有」を付ける（予定以外はそのまま）
     func registrantDetail(_ detail: String?, for item: LifeItem) -> String? {
         guard let registrant = registrant(for: item) else { return detail }
-        return [registrant.label, detail].compactMap { $0 }.joined(separator: "・")
+        return [registrant.label, item.scheduleLabel, detail].compactMap { $0 }.joined(separator: "・")
     }
 
     /// 行の補足（時刻・種類・担当）

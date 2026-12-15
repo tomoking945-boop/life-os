@@ -23,6 +23,40 @@ enum ExpenseCategory: String, CaseIterable, Identifiable, Hashable, Codable {
     }
 }
 
+/// 自分で追加する小カテゴリー。既存の予算は親カテゴリーで集計する。
+struct CustomExpenseCategory: Hashable, Codable, Identifiable {
+    static let maxLength = 30
+    let name: String
+    let parent: ExpenseCategory
+    var id: Self { self }
+    var label: String { "\(parent.label) › \(name)" }
+
+    static func normalizedName(_ name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...maxLength).contains(trimmed.unicodeScalars.count),
+              !trimmed.unicodeScalars.contains(where: {
+                  $0.properties.generalCategory == .control || CharacterSet.newlines.contains($0)
+              }) else { return nil }
+        return trimmed
+    }
+
+    var normalizedIdentity: Self {
+        Self(name: ExpenseSearchText.normalized(name), parent: parent)
+    }
+}
+
+enum CustomExpenseCategoryError: Error {
+    case invalidName, duplicate, saveFailed
+
+    var message: String {
+        switch self {
+        case .invalidName: return "カテゴリー名を1行・30文字以内で入力してください。"
+        case .duplicate: return "同じ名前のカテゴリーが既にあります。"
+        case .saveFailed: return "カテゴリーを保存できませんでした。もう一度お試しください。"
+        }
+    }
+}
+
 /// 支出1件
 struct Expense: Identifiable, Hashable, Codable {
     let id: UUID
@@ -37,12 +71,19 @@ struct Expense: Identifiable, Hashable, Codable {
     /// 店名・タイトルやカテゴリーとは別。自動では入れない。nil は未設定（以前の保存データ・空欄・空白だけ）。
     /// 自分だけの支出は端末の中だけ、わが家で共有の支出はその支出の文書の purpose（同じわが家のメンバーだけ）
     var purpose: String?
+    /// カテゴリーを一覧から削除した後も過去の支出に名前を残す。
+    var customCategoryName: String?
+
+    var categoryDisplayName: String {
+        guard let customCategoryName else { return category.label }
+        return CustomExpenseCategory(name: customCategoryName, parent: category).label
+    }
 
     // 2026-10-01：支出は「自分 / 共有」で分けないと決めていた。
     // 2026-11-01（Build 13）：利用者が「わが家で共有」を選んだ支出だけを共有する（初期値は必ず「自分だけ」）
 
     init(id: UUID = UUID(), title: String, amount: Int, category: ExpenseCategory, date: Date, ownership: Ownership = .personal,
-         purpose: String? = nil) {
+         purpose: String? = nil, customCategoryName: String? = nil) {
         self.id = id
         self.title = title
         self.amount = amount
@@ -50,10 +91,11 @@ struct Expense: Identifiable, Hashable, Codable {
         self.date = date
         self.ownership = ownership
         self.purpose = purpose
+        self.customCategoryName = customCategoryName.flatMap(CustomExpenseCategory.normalizedName)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, amount, category, date, ownership, purpose
+        case id, title, amount, category, date, ownership, purpose, customCategoryName
     }
 
     /// 以前の保存データ（ownership が無い）も読める。無ければ「自分だけ」。
@@ -66,6 +108,8 @@ struct Expense: Identifiable, Hashable, Codable {
         category = try container.decode(ExpenseCategory.self, forKey: .category)
         date = try container.decode(Date.self, forKey: .date)
         ownership = try container.decodeIfPresent(Ownership.self, forKey: .ownership) ?? .personal
+        let storedCategory = (try? container.decodeIfPresent(String.self, forKey: .customCategoryName)) ?? nil
+        customCategoryName = storedCategory.flatMap(CustomExpenseCategory.normalizedName)
         let storedPurpose = (try? container.decodeIfPresent(String.self, forKey: .purpose)) ?? nil
         purpose = storedPurpose.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
     }

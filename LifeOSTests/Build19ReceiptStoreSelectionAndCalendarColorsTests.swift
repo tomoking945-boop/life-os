@@ -218,7 +218,7 @@ final class Build19StoreCandidateFlowTests: XCTestCase {
         }
         let saved = try XCTUnwrap(store.expenses.first)
         // 2026-12-08 Build 29：利用者が自分で入れる任意の用途（purpose）を足した（読み取りの候補・写真などは今も足していない）
-        XCTAssertEqual(Set(Mirror(reflecting: saved).children.compactMap(\.label)), ["id", "title", "amount", "category", "date", "ownership", "purpose"], "支出に候補を足していない")
+        XCTAssertEqual(Set(Mirror(reflecting: saved).children.compactMap(\.label)), ["id", "title", "amount", "category", "date", "ownership", "purpose", "customCategoryName"], "支出に候補を足していない")
         // 共有しても、送るのは今までの9項目だけ
         let shared = makeReceiptSetup()
         var sharedDraft = try await readDraft(shared)
@@ -513,7 +513,7 @@ final class Build19CalendarColorDisplayTests: XCTestCase {
         XCTAssertTrue(view.contains(".fill(marker.tint)"))
         let todayView = codeOnly(try build19Source("LifeOS/Features/Today/TodayView.swift"))
         XCTAssertTrue(todayView.contains("detail: viewModel.registrantDetail(viewModel.timelineDetail(for: item), for: item),"))
-        XCTAssertTrue(todayView.contains("tint: viewModel.registrant(for: item)?.tint ?? item.kind.tint,"))
+        XCTAssertTrue(todayView.contains("tint: item.eventColor?.tint ?? viewModel.registrant(for: item)?.tint ?? item.kind.tint,"))
     }
 
     /// 31：VoiceOver で「自分／パートナー／共有」が分かる

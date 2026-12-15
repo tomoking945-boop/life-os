@@ -83,13 +83,14 @@ enum SharedItemPayload {
         ]
         if let deferredTo = item.deferredTo { fields["deferredTo"] = .date(deferredTo) }
         if let droppedAt = item.droppedAt { fields["droppedAt"] = .date(droppedAt) }
+        addCalendarFields(from: item, to: &fields)
         return fields
     }
 
     /// 変えるときに送る項目（種類・作成者・作成日時・担当・schemaVersion は送らない＝変えない）
     static func updateFields(for item: LifeItem) -> [String: SharedItemValue]? {
         guard HouseholdItemPolicy.canShare(item) else { return nil }
-        return [
+        var fields: [String: SharedItemValue] = [
             "title": .string(title(item.title)),
             "date": .date(item.date),
             "hasTime": .bool(item.hasTime),
@@ -99,6 +100,14 @@ enum SharedItemPayload {
             "updatedBy": .currentUser,
             "updatedAt": .serverTimestamp,
         ]
+        addCalendarFields(from: item, to: &fields)
+        return fields
+    }
+
+    private static func addCalendarFields(from item: LifeItem, to fields: inout [String: SharedItemValue]) {
+        guard item.kind == .event else { return }
+        if let color = item.eventColor { fields["eventColor"] = .string(color.rawValue) }
+        if let kind = item.scheduleKind { fields["scheduleKind"] = .string(kind.rawValue) }
     }
 
     /// 名前（前後の空白を除き、上限まで）
@@ -132,7 +141,9 @@ enum SharedItemPayload {
             assignee: nil,
             isCompleted: (data["isCompleted"] as? Bool) ?? false,
             deferredTo: data["deferredTo"] as? Date,
-            droppedAt: data["droppedAt"] as? Date
+            droppedAt: data["droppedAt"] as? Date,
+            eventColor: kind == .event ? (data["eventColor"] as? String).flatMap(CalendarEventColor.init(rawValue:)) : nil,
+            scheduleKind: kind == .event ? (data["scheduleKind"] as? String).flatMap(CalendarScheduleKind.init(rawValue:)) : nil
         )
     }
 }

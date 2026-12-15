@@ -201,6 +201,15 @@ struct CalendarView: View {
                             Circle().stroke(LifeColors.accent, lineWidth: LifeSpacing.timelineLine)
                         }
                     }
+                    .overlay(alignment: .topTrailing) {
+                        if viewModel.hasDayOff(on: date) {
+                            Text("休")
+                                .font(LifeTypography.caption)
+                                .foregroundStyle(LifeColors.text)
+                                .background(Circle().fill(LifeColors.surface))
+                                .accessibilityHidden(true)
+                        }
+                    }
                 // その日の項目を小さな点で（数は読み上げのラベルで伝える）
                 HStack(spacing: LifeSpacing.calendarDotGap) {
                     ForEach(markers, id: \.self) { marker in
@@ -280,6 +289,7 @@ struct CalendarView: View {
                                 title: item.title,
                                 detail: viewModel.detailText(for: item),
                                 registrant: viewModel.registrant(for: item),
+                                eventColor: item.eventColor,
                                 isShared: viewModel.isShared(item)
                             )
                             CalendarEventEditButton(title: item.title) {
@@ -294,6 +304,7 @@ struct CalendarView: View {
                                 title: item.title,
                                 detail: viewModel.detailText(for: item),
                                 registrant: viewModel.registrant(for: item),
+                                eventColor: item.eventColor,
                                 isShared: viewModel.isShared(item)
                             )
                         }
@@ -362,6 +373,7 @@ struct CalendarEventRow: View {
     let detail: String
     /// 最初に登録した人（nil なら出さない）
     var registrant: ItemRegistrant? = nil
+    var eventColor: CalendarEventColor? = nil
     /// わが家で共有している予定か（共有マーク）
     var isShared = false
 
@@ -369,7 +381,7 @@ struct CalendarEventRow: View {
         HStack(alignment: .firstTextBaseline, spacing: LifeSpacing.sm) {
             if let registrant {
                 Circle()
-                    .fill(registrant.tint)
+                    .fill(eventColor?.tint ?? registrant.tint)
                     .frame(width: LifeSpacing.calendarDotDiameter * 2, height: LifeSpacing.calendarDotDiameter * 2)
                     .alignmentGuide(.firstTextBaseline) { dimensions in dimensions[VerticalAlignment.center] + 4 }
                     .accessibilityHidden(true)
@@ -423,8 +435,22 @@ extension CalendarDayMarker {
     /// 点の色（予定は登録した人、ほかはカテゴリー）
     var tint: Color {
         switch self {
+        case .eventColor(let color): return color.tint ?? LifeColors.secondaryText
         case .registrant(let registrant): return registrant.tint
         case .kind(let kind): return kind.tint
+        }
+    }
+}
+
+extension CalendarEventColor {
+    var tint: Color? {
+        switch self {
+        case .automatic: return nil
+        case .blue: return Color(red: 0.29, green: 0.55, blue: 0.78)
+        case .mint: return Color(red: 0.30, green: 0.65, blue: 0.53)
+        case .amber: return Color(red: 0.77, green: 0.48, blue: 0.22)
+        case .pink: return Color(red: 0.78, green: 0.38, blue: 0.51)
+        case .violet: return Color(red: 0.53, green: 0.40, blue: 0.74)
         }
     }
 }

@@ -30,6 +30,7 @@ struct CalendarEventSheet: View {
     let onCancel: () -> Void
 
     @FocusState private var isTitleFocused: Bool
+    @State private var selectsAdditionalDays = false
 
     init(
         draft: NewEventDraft,
@@ -61,6 +62,14 @@ struct CalendarEventSheet: View {
         NavigationStack {
             Form {
                 Section {
+                    Picker("予定の種類", selection: Binding(
+                        get: { draft.scheduleKind ?? .regular },
+                        set: { draft.selectScheduleKind($0) }
+                    )) {
+                        ForEach(CalendarScheduleKind.allCases, id: \.self) { kind in
+                            Text(kind.label).tag(kind)
+                        }
+                    }
                     TextField("タイトル（必須）", text: $draft.title)
                         .focused($isTitleFocused)
                         .submitLabel(.done)
@@ -74,6 +83,24 @@ struct CalendarEventSheet: View {
                         DatePicker("時刻", selection: $draft.time, displayedComponents: .hourAndMinute)
                     }
                 }
+
+                Section {
+                    Picker("予定の色", selection: Binding(
+                        get: { draft.eventColor ?? .automatic },
+                        set: { draft.eventColor = $0 }
+                    )) {
+                        ForEach(CalendarEventColor.allCases, id: \.self) { color in
+                            Label {
+                                Text(color.label)
+                            } icon: {
+                                Image(systemName: "circle.fill").foregroundStyle(color.tint ?? LifeColors.secondaryText)
+                            }
+                            .tag(color)
+                        }
+                    }
+                }
+
+                if purpose == .add { additionalDatesSection }
 
                 // 保存先（Build 14）。Build 17 から編集でも出す（初期値は今の保存先）
                 Section {
@@ -105,11 +132,29 @@ struct CalendarEventSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { onSave(draftToSave) }
-                        .disabled(!draft.canSave)
+                        .disabled(!draft.canSave || draft.daysToAdd.count > 31)
                         .accessibilityIdentifier("calendar.saveEvent")
                 }
             }
             .onAppear { if purpose == .add { isTitleFocused = true } }
+        }
+    }
+
+    private var additionalDatesSection: some View {
+        Section {
+            Toggle("別の日にも登録", isOn: $selectsAdditionalDays)
+                .onChange(of: selectsAdditionalDays) { _, selected in
+                    if !selected { draft.additionalDates = [] }
+                }
+            if selectsAdditionalDays {
+                MultiDatePicker("追加する日", selection: $draft.additionalDates)
+            }
+        } footer: {
+            if selectsAdditionalDays {
+                Text(draft.daysToAdd.count > 31
+                    ? "一度に登録できる日付は31日までです。"
+                    : "選択した \(draft.daysToAdd.count) 日に、同じ予定を登録します。")
+            }
         }
     }
 
@@ -123,7 +168,7 @@ struct CalendarEventSheet: View {
         case .personal:
             return "この iPhone だけに保存します。"
         case .household:
-            return "わが家のメンバーのカレンダーと今日にも出ます。送るのはタイトル・日付・時刻だけです。"
+            return "わが家のメンバーのカレンダーと今日にも出ます。送るのはタイトル・日付・時刻・選んだ色と予定の種類です。"
         }
     }
 
@@ -133,7 +178,7 @@ struct CalendarEventSheet: View {
         case (.personal, .personal):
             return "この iPhone だけに保存します。"
         case (.personal, .household):
-            return "わが家のメンバーのカレンダーと今日にも出ます。共有の保存が確かめられるまで、この iPhone の予定は消しません。送るのはタイトル・日付・時刻だけです。"
+            return "わが家のメンバーのカレンダーと今日にも出ます。共有の保存が確かめられるまで、この iPhone の予定は消しません。送るのはタイトル・日付・時刻・選んだ色と予定の種類です。"
         case (.household, .household):
             return "わが家で共有しています。変更は、パートナーのカレンダーにも反映されます。"
         case (.household, .personal):

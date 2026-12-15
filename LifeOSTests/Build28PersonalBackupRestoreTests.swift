@@ -395,9 +395,9 @@ final class Build28FailureTests: XCTestCase {
         let (store, _, _) = filledStore()
         var object = try json(try encode(store.makePersonalBackup(now: build28Now)))
         // 2026-12-08 Build 29：版 2（用途つき）を読めるようにしたため、対応していない新しい版の例を 2 から 3 に変えた
-        object["formatVersion"] = 3
-        XCTAssertEqual(try parse(object).failure, .unsupportedVersion(3))
-        XCTAssertTrue(PersonalBackupError.unsupportedVersion(3).message.contains("新しい版のアプリ"))
+        object["formatVersion"] = 4
+        XCTAssertEqual(try parse(object).failure, .unsupportedVersion(4))
+        XCTAssertTrue(PersonalBackupError.unsupportedVersion(4).message.contains("新しい版のアプリ"))
         object["formatVersion"] = 0
         XCTAssertEqual(try parse(object).failure, .unsupportedVersion(0))
         object["formatVersion"] = "1"
@@ -728,7 +728,7 @@ final class Build28SafetyTests: XCTestCase {
 
     /// Build 番号は4か所とも同じで 28 以上。Version は 1.0、暗号化の申告は NO、署名は自動のまま。Build 16 は欠番
     /// （2026-12-08 Build 29：Build 番号を 29 に上げたため「28 ちょうど」から「4か所とも同じで 28 以上」に変えた。
-    ///  Build 29 ちょうどは Build29ExpensePurposeTests.testBuildNumberIs29 で確かめる）
+    ///  その時点のビルド番号は新しい Build のテストで確かめる）
     func testBuildNumberIs28() throws {
         let project = try build28Source("LifeOS.xcodeproj/project.pbxproj")
         let lines = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }

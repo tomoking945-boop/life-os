@@ -1723,3 +1723,48 @@ describe('Build 29：共有の支出の用途（groups/{groupID}/expenses の任
     assert.equal((await stored(ID1)).purpose, '住まい');
   });
 });
+
+describe('Build 30：予定の色・勤務区分と、支出の自作カテゴリー', () => {
+  const group = 'build30';
+  const itemPath = (id) => 'groups/' + group + '/items/' + id;
+  const expensePath = (id) => 'groups/' + group + '/expenses/' + id;
+  const id = 'a0eb60ab-27ea-4c48-9d22-05e4a924ac5b';
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'groups/' + group), { sharedKinds: ['event', 'todo', 'money'] });
+      await setDoc(doc(db, 'groups/' + group + '/members/alice'), { role: 'owner' });
+      await setDoc(doc(db, 'groups/' + group + '/members/bob'), { role: 'member' });
+    });
+  });
+
+  it('色と勤務区分は予定だけで使え、共有メンバーが読める', async () => {
+    const alice = as('alice');
+    const base = { ...sharedItem('alice'), kind: 'event', isCompleted: false, hasTime: false, assigneeUID: null };
+    await assertFails(setDoc(doc(alice, itemPath(id)), { ...base, eventColor: 'unknown' }));
+    await assertFails(setDoc(doc(alice, itemPath(id)), { ...base, scheduleKind: 'unknown' }));
+    await assertFails(setDoc(doc(alice, itemPath(id)), { ...base, kind: 'todo', eventColor: 'mint' }));
+    await assertSucceeds(setDoc(doc(alice, itemPath(id)), { ...base, eventColor: 'mint', scheduleKind: 'dayOff' }));
+    assert.equal((await assertSucceeds(getDoc(doc(as('bob'), itemPath(id))))).data().scheduleKind, 'dayOff');
+    await assertFails(getDoc(doc(as('mallory'), itemPath(id))));
+  });
+
+  it('自作カテゴリーは任意で、文字種と長さを制限し、明示して消せる', async () => {
+    const alice = as('alice');
+    const expense = {
+      schemaVersion: 1, title: '旅館', amount: 5000, category: 'other', date: Timestamp.now(),
+      createdBy: 'alice', updatedBy: 'alice', createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    };
+    for (const name of [null, 3, '', '   ', '旅行\n交通', '旅'.repeat(31)]) {
+      await assertFails(setDoc(doc(alice, expensePath(id)), { ...expense, customCategoryName: name }));
+    }
+    await assertSucceeds(setDoc(doc(alice, expensePath(id)), { ...expense, customCategoryName: '旅行' }));
+    let partnerExpense = doc(as('bob'), expensePath(id));
+    assert.equal((await assertSucceeds(getDoc(partnerExpense))).data().customCategoryName, '旅行');
+    await assertSucceeds(updateDoc(partnerExpense, { title: '宿泊', updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    assert.equal((await assertSucceeds(getDoc(partnerExpense))).data().customCategoryName, '旅行');
+    await assertSucceeds(updateDoc(partnerExpense, { customCategoryName: deleteField(), updatedBy: 'bob', updatedAt: serverTimestamp() }));
+    assert.equal((await assertSucceeds(getDoc(partnerExpense))).data().customCategoryName, undefined);
+  });
+});

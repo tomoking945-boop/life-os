@@ -86,6 +86,44 @@ enum LifeItemKind: String, CaseIterable, Hashable, Codable {
     }
 }
 
+/// 月表示と予定の行に使う、予定ごとの色。
+enum CalendarEventColor: String, CaseIterable, Codable {
+    case automatic, blue, mint, amber, pink, violet
+
+    var label: String {
+        switch self {
+        case .automatic: return "自動（登録した人の色）"
+        case .blue: return "青"
+        case .mint: return "ミント"
+        case .amber: return "オレンジ"
+        case .pink: return "桃色"
+        case .violet: return "紫"
+        }
+    }
+}
+
+enum CalendarScheduleKind: String, CaseIterable, Codable {
+    case regular, work, dayOff, afterNight
+
+    var label: String {
+        switch self {
+        case .regular: return "通常の予定"
+        case .work: return "勤務"
+        case .dayOff: return "休み"
+        case .afterNight: return "夜勤明け"
+        }
+    }
+
+    var suggestedColor: CalendarEventColor {
+        switch self {
+        case .regular: return .automatic
+        case .work: return .blue
+        case .dayOff: return .mint
+        case .afterNight: return .violet
+        }
+    }
+}
+
 /// 予定・ToDo・家事・買い物・支払予定をまとめて表す項目
 struct LifeItem: Identifiable, Hashable, Codable {
     let id: UUID
@@ -108,6 +146,13 @@ struct LifeItem: Identifiable, Hashable, Codable {
     /// 暮らしメモリーから追加した項目なら、そのメモリー（完了したときに「前回」の記録を残すため）。
     /// Calm Future 第3段階で追加。以前の保存データには無いため Optional。
     var memoryID: UUID?
+    var eventColor: CalendarEventColor?
+    var scheduleKind: CalendarScheduleKind?
+
+    var scheduleLabel: String? {
+        guard kind == .event, let scheduleKind, scheduleKind != .regular else { return nil }
+        return scheduleKind.label
+    }
 
     init(
         id: UUID = UUID(),
@@ -121,7 +166,9 @@ struct LifeItem: Identifiable, Hashable, Codable {
         deferredTo: Date? = nil,
         droppedAt: Date? = nil,
         softTime: SoftTime? = nil,
-        memoryID: UUID? = nil
+        memoryID: UUID? = nil,
+        eventColor: CalendarEventColor? = nil,
+        scheduleKind: CalendarScheduleKind? = nil
     ) {
         self.id = id
         self.title = title
@@ -135,6 +182,8 @@ struct LifeItem: Identifiable, Hashable, Codable {
         self.droppedAt = droppedAt
         self.softTime = softTime
         self.memoryID = memoryID
+        self.eventColor = eventColor
+        self.scheduleKind = scheduleKind
     }
 
     /// 画面に表示する日時（あとで・救済で回した先。無ければ元の日付）

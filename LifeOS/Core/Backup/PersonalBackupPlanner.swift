@@ -14,6 +14,7 @@ enum PersonalBackupCategory: String, CaseIterable, Identifiable {
     case todos
     case shopping
     case expenses
+    case customExpenseCategories
     case lineItems
     case monthlyBudgets
     case recurringTemplates
@@ -27,6 +28,7 @@ enum PersonalBackupCategory: String, CaseIterable, Identifiable {
         case .todos: return "ToDo"
         case .shopping: return "買い物"
         case .expenses: return "支出"
+        case .customExpenseCategories: return "自作カテゴリー"
         case .lineItems: return "商品明細"
         case .monthlyBudgets: return "月の予算"
         case .recurringTemplates: return "定期支出の設定"
@@ -71,6 +73,7 @@ enum PersonalBackupSkipReason: String, CaseIterable, Identifiable {
 struct PersonalBackupDeviceState: Equatable {
     /// 端末の予定・ToDo・買い物などの ID（自分だけ・共有・送信待ちのすべて）
     var itemIDs: Set<UUID> = []
+    var customExpenseCategories: [CustomExpenseCategory] = []
     /// 端末の「自分だけ」の支出の ID
     var personalExpenseIDs: Set<UUID> = []
     /// 端末の共有の支出・送信待ちの支出の ID
@@ -102,6 +105,7 @@ struct PersonalBackupPlan: Equatable {
     let createdAt: Date
     var items: [LifeItem] = []
     var expenses: [Expense] = []
+    var customExpenseCategories: [CustomExpenseCategory] = []
     var lineItems: [Expense.ID: [ExpenseLineItem]] = [:]
     var monthlyBudgets: [String: MonthlyBudgetPlan] = [:]
     var recurringTemplates: [RecurringExpenseTemplate] = []
@@ -130,6 +134,15 @@ enum PersonalBackupPlanner {
     /// 確かめたバックアップと端末の今の状態から、足すものと件数を決める（端末は変えない）
     static func plan(_ backup: PersonalBackup, device: PersonalBackupDeviceState) -> PersonalBackupPlan {
         var plan = PersonalBackupPlan(createdAt: backup.createdAt)
+        var categoryKeys = Set(device.customExpenseCategories.map(\.normalizedIdentity))
+        for category in backup.customExpenseCategories ?? [] {
+            if categoryKeys.insert(category.normalizedIdentity).inserted {
+                plan.customExpenseCategories.append(category)
+                plan.add(.customExpenseCategories)
+            } else {
+                plan.exists(.customExpenseCategories)
+            }
+        }
 
         // 予定・ToDo・買い物：同じ ID が端末にあれば端末を残す
         for record in backup.items {
@@ -142,7 +155,8 @@ enum PersonalBackupPlanner {
             plan.items.append(LifeItem(
                 id: record.id, title: record.title, kind: kind, ownership: .personal, date: record.date,
                 hasTime: record.hasTime, assignee: record.assignee.flatMap(Assignee.init(rawValue:)), isCompleted: record.isCompleted,
-                deferredTo: record.deferredTo, droppedAt: record.droppedAt, softTime: record.softTime.flatMap(SoftTime.init(rawValue:))
+                deferredTo: record.deferredTo, droppedAt: record.droppedAt, softTime: record.softTime.flatMap(SoftTime.init(rawValue:)),
+                eventColor: record.eventColor, scheduleKind: record.scheduleKind
             ))
             plan.add(category)
         }
@@ -212,7 +226,7 @@ enum PersonalBackupPlanner {
             }
             guard let category = ExpenseCategory(rawValue: record.category) else { continue }
             plan.expenses.append(Expense(id: record.id, title: record.title, amount: record.amount, category: category,
-                                         date: record.date, ownership: .personal, purpose: record.purpose))
+                                         date: record.date, ownership: .personal, purpose: record.purpose, customCategoryName: record.customCategoryName))
             addedExpenseIDs.insert(record.id)
             plan.add(.expenses)
         }

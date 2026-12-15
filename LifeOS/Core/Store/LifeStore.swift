@@ -69,6 +69,8 @@ final class LifeStore {
     @ObservationIgnored private var pendingSharedLineItems: [Expense.ID: [ExpenseLineItem]] = [:]
     /// 共有項目の一覧を実際に入れ替えた回数（確認用。同じ一覧が届いても増えない）
     @ObservationIgnored private(set) var householdUpdateCount = 0
+    /// 端末で登録した自作カテゴリー。共有するのは共有支出に選んだ名前だけ。
+    private(set) var customExpenseCategories: [CustomExpenseCategory] = []
     /// 自分だけの月の予算（2026-11-10 Build 24）。月のキー（YYYY-MM）ごと。端末の life-store.json にだけ保存する（送らない）
     private(set) var personalMonthlyBudgets: [String: MonthlyBudgetPlan] = [:]
     /// わが家の共有予算（Build 24）。Firestore から受け取る。端末の life-store.json には保存しない
@@ -131,6 +133,7 @@ final class LifeStore {
         var monthlyBudgets: MonthlyBudgetRecords?
         // Build 25 で追加：自分だけの定期支出の設定と月ごとの状態（以前の保存データには無いため Optional＝定期支出なし。読めない記録は飛ばす）
         var recurringExpenses: RecurringExpenseRecords?
+        var customExpenseCategories: [CustomExpenseCategory]?
     }
 
     /// 保存ファイルの名前（AppState が既存の利用者かどうかを調べるときにも使う）
@@ -194,6 +197,7 @@ final class LifeStore {
                 warranties: snapshot.warranties ?? [],
                 warrantyAttachments: snapshot.warrantyAttachments ?? []
             )
+            store.customExpenseCategories = snapshot.customExpenseCategories ?? []
             // Build 17：「自分だけ」へ変えている途中の予定（前回の起動で、共有の予定の削除が確かめられなかったもの）
             store.pendingPersonalConversions = Set(snapshot.personalConversionIDs ?? [])
             // Build 21：自分だけの支出の商品明細（以前の保存データには無い＝明細なし。支出そのものは変えない）
@@ -234,7 +238,8 @@ final class LifeStore {
         lineItems: [Expense.ID: [ExpenseLineItem]]? = nil,
         monthlyBudgets: [String: MonthlyBudgetPlan]? = nil,
         recurringTemplates: [RecurringExpenseTemplate]? = nil,
-        recurringOccurrences: [String: RecurringOccurrence]? = nil
+        recurringOccurrences: [String: RecurringOccurrence]? = nil,
+        customCategories: [CustomExpenseCategory]? = nil
     ) -> Snapshot {
         let items = items ?? self.items
         let expenses = expenses ?? self.expenses
@@ -242,6 +247,7 @@ final class LifeStore {
         let monthlyBudgets = monthlyBudgets ?? personalMonthlyBudgets
         let recurringTemplates = recurringTemplates ?? personalRecurringTemplates
         let recurringOccurrences = recurringOccurrences ?? personalRecurringOccurrences
+        let customCategories = customCategories ?? customExpenseCategories
         return Snapshot(
             items: items,
             expenses: expenses,
@@ -264,7 +270,8 @@ final class LifeStore {
             recurringExpenses: recurringTemplates.isEmpty ? nil : RecurringExpenseRecords(
                 templates: recurringTemplates,
                 occurrences: recurringOccurrences.values.sorted { $0.id < $1.id }
-            )
+            ),
+            customExpenseCategories: customCategories.isEmpty ? nil : customCategories
         )
     }
 
@@ -314,7 +321,7 @@ final class LifeStore {
         let templateIDs = Set(templates.map(\.id))
         // Build 29：用途が1件でもあれば版 2（Build 28 のアプリは読まない＝用途が黙って消えない）。無ければ版 1
         let containsPurpose = expenses.contains { $0.purpose != nil }
-        return PersonalBackup(
+        var backup = PersonalBackup(
             app: PersonalBackup.appIdentifier,
             kind: PersonalBackup.kindIdentifier,
             formatVersion: containsPurpose ? PersonalBackup.purposeFormatVersion : PersonalBackup.currentFormatVersion,
@@ -323,12 +330,14 @@ final class LifeStore {
                 PersonalBackup.Item(
                     id: item.id, title: item.title, kind: item.kind.rawValue, date: item.date, hasTime: item.hasTime,
                     assignee: item.assignee?.rawValue, isCompleted: item.isCompleted, deferredTo: item.deferredTo,
-                    droppedAt: item.droppedAt, softTime: item.softTime?.rawValue
+                    droppedAt: item.droppedAt, softTime: item.softTime?.rawValue,
+                    eventColor: item.eventColor, scheduleKind: item.scheduleKind
                 )
             },
             expenses: expenses.map { expense in
                 PersonalBackup.ExpenseRecord(id: expense.id, title: expense.title, amount: expense.amount,
-                                             category: expense.category.rawValue, date: expense.date, purpose: expense.purpose)
+                                             category: expense.category.rawValue, date: expense.date, purpose: expense.purpose,
+                                             customCategoryName: expense.customCategoryName)
             },
             lineItems: lineItems,
             monthlyBudgets: personalMonthlyBudgets.sorted { $0.key < $1.key }.map { month, plan in
@@ -347,8 +356,13 @@ final class LifeStore {
                 .map { occurrence in
                     PersonalBackup.RecurringOccurrenceRecord(templateID: occurrence.templateID, monthKey: occurrence.monthKey,
                                                               status: occurrence.status.rawValue, expenseID: occurrence.expenseID)
-                }
+                },
+            customExpenseCategories: customExpenseCategories.isEmpty ? nil : customExpenseCategories
         )
+        if backup.usesCalendarAndCategoryFields {
+            backup.formatVersion = PersonalBackup.calendarAndCategoriesFormatVersion
+        }
+        return backup
     }
 
     /// 競合を調べるための端末の今の状態（ID だけ）
@@ -359,6 +373,7 @@ final class LifeStore {
             .union(pendingHouseholdCreates.keys)
             .union(pendingPersonalConversions)
         state.personalExpenseIDs = Set(expenses.map(\.id))
+        state.customExpenseCategories = customExpenseCategories
         state.otherExpenseIDs = Set(householdExpenses.map(\.id)).union(pendingSharedExpenseCreates.keys)
         state.lineItemIDs = Set(expenseLineItems.values.flatMap { $0.map(\.id) })
             .union(householdExpenseLineItems.values.flatMap { $0.map(\.id) })
@@ -378,6 +393,7 @@ final class LifeStore {
         guard plan.addedTotal > 0 else { return .success(plan) }
         let newItems = items + plan.items
         let newExpenses = expenses + plan.expenses
+        let newCustomCategories = customExpenseCategories + plan.customExpenseCategories
         var newLineItems = expenseLineItems
         for (expenseID, lineItems) in plan.lineItems where newLineItems[expenseID] == nil {
             newLineItems[expenseID] = lineItems
@@ -393,12 +409,13 @@ final class LifeStore {
         }
         if persists {
             let candidate = snapshot(items: newItems, expenses: newExpenses, lineItems: newLineItems, monthlyBudgets: newBudgets,
-                                     recurringTemplates: newTemplates, recurringOccurrences: newOccurrences)
+                                     recurringTemplates: newTemplates, recurringOccurrences: newOccurrences, customCategories: newCustomCategories)
             guard LocalStorage.save(candidate, to: Self.fileName) else { return .failure(.saveFailed) }
         }
         // 保存できたので、画面の状態に入れる
         items = newItems
         expenses = newExpenses
+        customExpenseCategories = newCustomCategories
         expenseLineItems = newLineItems
         personalMonthlyBudgets = newBudgets
         personalRecurringTemplates = newTemplates
@@ -461,6 +478,7 @@ final class LifeStore {
         habits = MockData.habits()
         suggestionDecisions = []
         expenseLineItems = [:]
+        customExpenseCategories = []
         personalMonthlyBudgets = [:]
         personalRecurringTemplates = []
         personalRecurringOccurrences = [:]
@@ -614,6 +632,8 @@ final class LifeStore {
                 item.title = trimmed
                 item.date = updated.date
                 item.hasTime = updated.hasTime
+                item.eventColor = updated.eventColor
+                item.scheduleKind = updated.scheduleKind
                 item.deferredTo = nil
             }
         }
@@ -621,6 +641,8 @@ final class LifeStore {
         items[index].title = trimmed
         items[index].date = updated.date
         items[index].hasTime = updated.hasTime
+        items[index].eventColor = updated.eventColor
+        items[index].scheduleKind = updated.scheduleKind
         items[index].deferredTo = nil
         save()
         return true
@@ -1268,6 +1290,25 @@ final class LifeStore {
 
     // MARK: - 家計簿：自分だけ／わが家で共有（2026-11-01 Build 13。docs/BUILD_13_SHARED_HOUSEHOLD_BUDGET_AND_EVENT_DELETE.md）
 
+    func addCustomExpenseCategory(name: String, parent: ExpenseCategory) -> Result<CustomExpenseCategory, CustomExpenseCategoryError> {
+        guard let name = CustomExpenseCategory.normalizedName(name) else { return .failure(.invalidName) }
+        let category = CustomExpenseCategory(name: name, parent: parent)
+        guard !customExpenseCategories.contains(where: { $0.normalizedIdentity == category.normalizedIdentity }),
+              ExpenseSearchText.normalized(parent.label) != category.normalizedIdentity.name else { return .failure(.duplicate) }
+        guard saveCustomExpenseCategories(customExpenseCategories + [category]) else { return .failure(.saveFailed) }
+        return .success(category)
+    }
+
+    func removeCustomExpenseCategory(_ category: CustomExpenseCategory) -> Bool {
+        saveCustomExpenseCategories(customExpenseCategories.filter { $0 != category })
+    }
+
+    private func saveCustomExpenseCategories(_ categories: [CustomExpenseCategory]) -> Bool {
+        if persists, !LocalStorage.save(snapshot(customCategories: categories), to: Self.fileName) { return false }
+        customExpenseCategories = categories
+        return true
+    }
+
     /// 端末に保存する形（いつも「自分だけ」）
     static func personalExpense(_ expense: Expense) -> Expense {
         var copy = expense
@@ -1347,10 +1388,10 @@ final class LifeStore {
               SharedExpensePayload.canShare(updated) else { return false }
         var shared = updated
         shared.ownership = .shared
-        let previousPurpose = householdExpenses[index].purpose
+        let previous = householdExpenses[index]
         householdExpenses[index] = shared
         if pendingSharedExpenseCreates[shared.id] != nil { pendingSharedExpenseCreates[shared.id] = shared }
-        sync.updateSharedExpense(shared, previousPurpose: previousPurpose)
+        sync.updateSharedExpense(shared, previous: previous)
         return true
     }
 
