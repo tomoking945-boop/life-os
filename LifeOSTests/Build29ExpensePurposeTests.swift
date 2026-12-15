@@ -358,10 +358,10 @@ final class Build29FlowsAndRegressionTests: XCTestCase {
         var bad = backup
         bad.expenses[0].purpose = String(repeating: "あ", count: 61)
         XCTAssertEqual(PersonalBackupReader.parse(try PersonalBackupCoding.encode(bad)).failure, .invalidValue("支出の用途"))
-        // 版 3 は新しい版のアプリのもの
+        // 版 4 は新しい版のアプリのもの
         var newer = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        newer["formatVersion"] = 3
-        XCTAssertEqual(PersonalBackupReader.parse(try JSONSerialization.data(withJSONObject: newer)).failure, .unsupportedVersion(3))
+        newer["formatVersion"] = 4
+        XCTAssertEqual(PersonalBackupReader.parse(try JSONSerialization.data(withJSONObject: newer)).failure, .unsupportedVersion(4))
     }
 
     /// カテゴリー別の集計・予算・月次レポート・CSV の列と形は変わらない（用途で集計しない・CSV に用途の列を足さない）
@@ -412,11 +412,17 @@ final class Build29FlowsAndRegressionTests: XCTestCase {
         XCTAssertEqual(ExpensePurpose.maxLength, 60)
     }
 
-    /// Build 番号は4か所とも 29。Version は 1.0、暗号化の申告は NO、署名は自動のまま。Build 16 は欠番
-    func testBuildNumberIs29() throws {
+    /// Build 番号は4か所とも同じで 29 以上。Version は 1.0、暗号化の申告は NO、署名は自動のまま。Build 16 は欠番
+    func testBuildNumberIsAtLeast29() throws {
         let project = try build29Source("LifeOS.xcodeproj/project.pbxproj")
         let lines = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-        XCTAssertEqual(lines.filter { $0.hasPrefix("CURRENT_PROJECT_VERSION =") }, Array(repeating: "CURRENT_PROJECT_VERSION = 29;", count: 4))
+        let builds = lines.filter { $0.hasPrefix("CURRENT_PROJECT_VERSION = ") }
+        XCTAssertEqual(builds.count, 4)
+        XCTAssertEqual(Set(builds).count, 1)
+        let number = builds.first.flatMap {
+            Int($0.replacingOccurrences(of: "CURRENT_PROJECT_VERSION = ", with: "").replacingOccurrences(of: ";", with: ""))
+        }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(number), 29)
         XCTAssertEqual(lines.filter { $0.hasPrefix("MARKETING_VERSION =") }, Array(repeating: "MARKETING_VERSION = 1.0;", count: 4))
         XCTAssertEqual(lines.filter { $0.hasPrefix("INFOPLIST_KEY_ITSAppUsesNonExemptEncryption =") }, Array(repeating: "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;", count: 2))
         XCTAssertEqual(lines.filter { $0.hasPrefix("CODE_SIGN_STYLE =") }, Array(repeating: "CODE_SIGN_STYLE = Automatic;", count: 4))

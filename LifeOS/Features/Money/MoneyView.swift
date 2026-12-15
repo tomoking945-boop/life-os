@@ -643,9 +643,25 @@ struct ExpenseEditorSheet: View {
                         .keyboardType(.numberPad)
                         .focused($focusedField, equals: .amount)
                         .accessibilityLabel("金額（円）")
-                    Picker("カテゴリー", selection: $draft.category) {
+                    Picker("カテゴリー", selection: $draft.categoryChoice) {
                         ForEach(ExpenseCategory.allCases) { category in
-                            Text(category.label).tag(category)
+                            Text(category.label).tag(ExpenseCategoryChoice.standard(category))
+                        }
+                        ForEach(viewModel.customExpenseCategories) { custom in
+                            Text(custom.label).tag(ExpenseCategoryChoice.custom(custom))
+                        }
+                        if case .custom(let current) = draft.categoryChoice,
+                           !viewModel.customExpenseCategories.contains(current) {
+                            Text(current.label).tag(ExpenseCategoryChoice.custom(current))
+                        }
+                    }
+                    NavigationLink("カテゴリーを管理") {
+                        ExpenseCategoriesView(viewModel: viewModel) { added in
+                            draft.categoryChoice = .custom(added)
+                        } onRemove: { removed in
+                            if draft.isNew, draft.categoryChoice == .custom(removed) {
+                                draft.categoryChoice = .standard(removed.parent)
+                            }
                         }
                     }
                     if let recurring = draft.recurring {

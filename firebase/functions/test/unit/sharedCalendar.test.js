@@ -100,7 +100,7 @@ describe('Build 14：ルール（共有項目 items）', () => {
   });
 
   it('決まった項目だけ（メモ・場所・メールアドレス・端末・トークン・外部カレンダーの項目は書けない）', () => {
-    assert.match(block, /keys\(\)\.hasOnly\(\[\s*'schemaVersion', 'title', 'kind', 'date', 'hasTime', 'assigneeUID', 'isCompleted',\s*'deferredTo', 'droppedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'\s*\]\)/);
+    assert.match(block, /keys\(\)\.hasOnly\(\[\s*'schemaVersion', 'title', 'kind', 'date', 'hasTime', 'assigneeUID', 'isCompleted',\s*'deferredTo', 'droppedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'eventColor', 'scheduleKind'\s*\]\)/);
     for (const word of ['memo', 'note', 'location', 'email', 'device', 'token', 'calendarIdentifier', 'externalID']) {
       assert.ok(!block.includes(`'${word}'`), word);
     }

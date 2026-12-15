@@ -2,6 +2,11 @@ import Foundation
 import Observation
 import UniformTypeIdentifiers
 
+enum ExpenseCategoryChoice: Hashable {
+    case standard(ExpenseCategory)
+    case custom(CustomExpenseCategory)
+}
+
 /// 支出の入力の下書き（追加・編集。2026-11-01 Build 13）
 struct ExpenseDraft: Equatable, Identifiable {
     /// 支出の ID（追加なら新しい ID。文書の ID にもなる）
@@ -11,6 +16,26 @@ struct ExpenseDraft: Equatable, Identifiable {
     /// 金額（入力した文字。全角・カンマ・円も読む）
     var amountText: String
     var category: ExpenseCategory
+    var customCategoryName: String?
+
+    var categoryChoice: ExpenseCategoryChoice {
+        get {
+            if let customCategoryName {
+                return .custom(CustomExpenseCategory(name: customCategoryName, parent: category))
+            }
+            return .standard(category)
+        }
+        set {
+            switch newValue {
+            case .standard(let parent):
+                category = parent
+                customCategoryName = nil
+            case .custom(let custom):
+                category = custom.parent
+                customCategoryName = custom.name
+            }
+        }
+    }
     var date: Date
     /// 保存先（追加の初期値は必ず「自分だけ」）
     var destination: SaveDestination
@@ -142,6 +167,7 @@ struct ExpenseDraft: Equatable, Identifiable {
         title = expense.title
         amountText = String(expense.amount)
         category = expense.category
+        customCategoryName = expense.customCategoryName
         date = expense.date
         destination = expense.isShared ? .household : .personal
         originalDestination = destination
@@ -187,7 +213,8 @@ struct ExpenseDraft: Equatable, Identifiable {
             category: category,
             date: date,
             ownership: originalDestination == .household ? .shared : .personal,
-            purpose: purpose
+            purpose: purpose,
+            customCategoryName: customCategoryName
         )
     }
 }
@@ -245,6 +272,16 @@ final class MoneyViewModel {
 
     /// nil のときは「すべて」
     var selectedCategory: ExpenseCategory?
+
+    var customExpenseCategories: [CustomExpenseCategory] { repository.customExpenseCategories }
+
+    func addCustomExpenseCategory(name: String, parent: ExpenseCategory) -> Result<CustomExpenseCategory, CustomExpenseCategoryError> {
+        repository.addCustomExpenseCategory(name: name, parent: parent)
+    }
+
+    func removeCustomExpenseCategory(_ category: CustomExpenseCategory) -> Bool {
+        repository.removeCustomExpenseCategory(category)
+    }
     /// 追加・編集のシートの下書き（開いていなければ nil）
     var draft: ExpenseDraft?
     /// 削除の確認を出している支出
@@ -900,7 +937,7 @@ final class MoneyViewModel {
     }
 
     func detailText(for expense: Expense) -> String {
-        var parts = [expense.category.label, LifeFormatters.shortDate(expense.date)]
+        var parts = [expense.categoryDisplayName, LifeFormatters.shortDate(expense.date)]
         if showsScopeFilter { parts.append(expense.ownership.label) }
         return parts.joined(separator: "・")
     }
@@ -954,7 +991,7 @@ final class MoneyViewModel {
 
     /// 検索結果の補足（カテゴリー・日付・自分だけ／わが家で共有。色だけに頼らず文字で）
     func searchDetailText(for expense: Expense) -> String {
-        [expense.category.label, LifeFormatters.dateNoting(expense.date, now: now), destinationLabel(for: expense)].joined(separator: "・")
+        [expense.categoryDisplayName, LifeFormatters.dateNoting(expense.date, now: now), destinationLabel(for: expense)].joined(separator: "・")
     }
 
     /// 検索結果の VoiceOver（店名・補足・合計・一致した商品）

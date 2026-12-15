@@ -84,6 +84,9 @@ protocol ExpenseRepository: AnyObject {
     /// 端末に保存している「自分だけ」の支出
     var expenses: [Expense] { get }
     var budget: MonthlyBudget { get }
+    var customExpenseCategories: [CustomExpenseCategory] { get }
+    func addCustomExpenseCategory(name: String, parent: ExpenseCategory) -> Result<CustomExpenseCategory, CustomExpenseCategoryError>
+    func removeCustomExpenseCategory(_ category: CustomExpenseCategory) -> Bool
     func add(_ expense: Expense)
 
     // MARK: 家計簿：自分だけ／わが家で共有（2026-11-01 Build 13）

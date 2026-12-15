@@ -38,10 +38,10 @@ describe('Build 29：共有の支出の用途（ルール）', () => {
   const block = expensesBlock();
 
   it('用途は任意：hasOnly に purpose を足し、必須の9項目（hasAll）は変えない', () => {
-    assert.match(block, /hasOnly\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt',\s*'purpose'\s*\]\)/);
+    assert.match(block, /hasOnly\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt',\s*'purpose', 'customCategoryName'\s*\]\)/);
     assert.match(block, /hasAll\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'\s*\]\)/);
     assert.doesNotMatch(block.slice(block.indexOf('hasAll(')), /'purpose'\s*\]\)\s*\n\s*&& data.schemaVersion/, 'purpose は必須にしない');
-    assert.match(block, /&& validExpensePurpose\(data\);/);
+    assert.match(block, /&& validExpensePurpose\(data\)\s*&&/);
   });
 
   it('用途の形：無いか、制御文字が無い1〜60文字の文字列で、空白だけではない', () => {
@@ -86,7 +86,7 @@ describe('Build 29：アプリの決まりとルールが同じ（保存が端�
     const shared = codeOnly(sharedExpenses);
     assert.match(shared, /if let purpose = sharedPurpose\(expense\.purpose\) \{\s*fields\["purpose"\] = \.string\(purpose\)\s*\}/);
     assert.match(shared, /\} else if clearingPurpose \{\s*fields\["purpose"\] = \.null\s*\}/);
-    assert.match(shared, /let clearing = previousPurpose != nil && SharedExpensePayload\.sharedPurpose\(expense\.purpose\) == nil/);
+    assert.match(shared, /let clearing = previous\.purpose != nil && SharedExpensePayload\.sharedPurpose\(expense\.purpose\) == nil/);
     const backend = codeOnly(firestoreBackend);
     assert.match(backend, /nullDeletesField \? FieldValue\.delete\(\) : NSNull\(\)/);
     const create = backend.slice(backend.indexOf('func create('), backend.indexOf('func update('));

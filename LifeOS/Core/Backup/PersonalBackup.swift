@@ -25,7 +25,8 @@ struct PersonalBackup: Codable, Equatable {
     /// 用途が1件も無ければ今までどおり版 1（Build 28 のアプリでも読める）
     static let purposeFormatVersion = 2
     /// このアプリが読める版
-    static let supportedFormatVersions: ClosedRange<Int> = 1...2
+    static let calendarAndCategoriesFormatVersion = 3
+    static let supportedFormatVersions: ClosedRange<Int> = 1...3
     /// 読み込むファイルの大きさの上限（10MB。これより大きいファイルは読まない）
     static let maxFileBytes = 10 * 1024 * 1024
 
@@ -39,6 +40,13 @@ struct PersonalBackup: Codable, Equatable {
     var monthlyBudgets: [BudgetRecord]
     var recurringTemplates: [RecurringTemplateRecord]
     var recurringOccurrences: [RecurringOccurrenceRecord]
+    var customExpenseCategories: [CustomExpenseCategory]? = nil
+
+    var usesCalendarAndCategoryFields: Bool {
+        !(customExpenseCategories?.isEmpty ?? true)
+            || items.contains { $0.eventColor != nil || $0.scheduleKind != nil }
+            || expenses.contains { $0.customCategoryName != nil }
+    }
 
     /// 予定・ToDo・買い物（「自分だけ」。暮らしメモリーとのつながり・担当以外の共有の情報は持たない）
     struct Item: Codable, Equatable {
@@ -53,6 +61,8 @@ struct PersonalBackup: Codable, Equatable {
         var deferredTo: Date?
         var droppedAt: Date?
         var softTime: String?
+        var eventColor: CalendarEventColor? = nil
+        var scheduleKind: CalendarScheduleKind? = nil
     }
 
     /// 自分だけの支出
@@ -64,6 +74,7 @@ struct PersonalBackup: Codable, Equatable {
         var date: Date
         /// 用途（Build 29。版 2 だけ。無ければ書かない＝未設定）
         var purpose: String? = nil
+        var customCategoryName: String? = nil
     }
 
     /// 用途があるか（あれば版 2 にする）
@@ -172,7 +183,8 @@ enum PersonalBackupCoding {
                   restored.lineItems.count == backup.lineItems.count,
                   restored.monthlyBudgets.count == backup.monthlyBudgets.count,
                   restored.recurringTemplates.count == backup.recurringTemplates.count,
-                  restored.recurringOccurrences.count == backup.recurringOccurrences.count else { return .failure(.encodingFailed) }
+                  restored.recurringOccurrences.count == backup.recurringOccurrences.count,
+                  restored.customExpenseCategories == backup.customExpenseCategories else { return .failure(.encodingFailed) }
             return .success(data)
         }
     }
@@ -281,6 +293,14 @@ enum PersonalBackupValidator {
         // 版と用途（Build 29）：版 1 は用途を持たない。用途は版 2 だけ（Build 28 のアプリで黙って消えないように）
         guard PersonalBackup.supportedFormatVersions.contains(backup.formatVersion) else { return "形式の版" }
         if backup.formatVersion == PersonalBackup.currentFormatVersion, backup.containsPurpose { return "形式 1 のバックアップの用途" }
+        if backup.formatVersion < PersonalBackup.calendarAndCategoriesFormatVersion, backup.usesCalendarAndCategoryFields {
+            return "予定の色・勤務区分・自作カテゴリーの形式"
+        }
+        var categoryKeys: Set<CustomExpenseCategory> = []
+        for category in backup.customExpenseCategories ?? [] {
+            guard CustomExpenseCategory.normalizedName(category.name) == category.name,
+                  categoryKeys.insert(category.normalizedIdentity).inserted else { return "自作カテゴリー" }
+        }
         // 予定・ToDo・買い物
         var itemIDs: Set<UUID> = []
         for item in backup.items {
@@ -292,6 +312,7 @@ enum PersonalBackupValidator {
                   item.droppedAt.map(dateRange.contains) ?? true else { return "予定・ToDo・買い物の日時" }
             if let assignee = item.assignee, Assignee(rawValue: assignee) == nil { return "予定・ToDo・買い物の担当" }
             if let softTime = item.softTime, SoftTime(rawValue: softTime) == nil { return "予定・ToDo・買い物の時間帯" }
+            if kind != .event, item.eventColor != nil || item.scheduleKind != nil { return "予定の色・勤務区分" }
         }
         // 支出
         var expenseIDs: Set<UUID> = []
@@ -302,6 +323,9 @@ enum PersonalBackupValidator {
             guard ExpenseCategory(rawValue: expense.category) != nil else { return "支出のカテゴリー" }
             guard dateRange.contains(expense.date) else { return "支出の日付" }
             if let purpose = expense.purpose, !ExpensePurpose.isAcceptable(purpose) { return "支出の用途" }
+            if let name = expense.customCategoryName, CustomExpenseCategory.normalizedName(name) != name {
+                return "支出の自作カテゴリー"
+            }
         }
         // 商品明細
         var lineItemIDs: Set<UUID> = []

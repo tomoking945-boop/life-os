@@ -84,7 +84,7 @@ struct ExpenseDetailSheet: View {
                 .padding(.vertical, LifeSpacing.xxs)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(expense.title)、合計 \(LifeFormatters.yenSpoken(expense.amount))")
-                LabeledContent("カテゴリー", value: expense.category.label)
+                LabeledContent("カテゴリー", value: expense.categoryDisplayName)
                 // Build 29：用途は、値があるときだけ静かに出す
                 if let purpose = expense.purpose {
                     LabeledContent("用途", value: purpose)

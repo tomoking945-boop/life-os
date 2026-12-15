@@ -9,6 +9,34 @@ struct NewEventDraft: Equatable {
     static let defaultHour = 10
 
     var title = ""
+    var eventColor: CalendarEventColor?
+    var scheduleKind: CalendarScheduleKind?
+    var additionalDates: Set<DateComponents> = []
+
+    mutating func selectScheduleKind(_ kind: CalendarScheduleKind) {
+        let previous = scheduleKind
+        scheduleKind = kind
+        if trimmedTitle.isEmpty || (previous != nil && previous != .regular && title == previous?.label) {
+            title = kind == .regular ? "" : kind.label
+        }
+        if eventColor == nil || eventColor == previous?.suggestedColor {
+            eventColor = kind.suggestedColor
+        }
+        if kind == .dayOff || kind == .afterNight { isAllDay = true }
+    }
+
+    var daysToAdd: [Date] {
+        let extra = additionalDates.compactMap { LifeCalendar.calendar.date(from: $0) }
+        return Set(([date] + extra).map(LifeCalendar.startOfDay)).sorted()
+    }
+
+    func makeItems() -> [LifeItem] {
+        daysToAdd.compactMap { day in
+            var occurrence = self
+            occurrence.date = day
+            return occurrence.makeItem()
+        }
+    }
     /// 日付（選んだ日が初期値）
     var date: Date
     var isAllDay = true
@@ -26,6 +54,8 @@ struct NewEventDraft: Equatable {
     /// 既存の予定を編集するときの初期値（Build 15）。保存先の初期値は元の持ち主（Build 17 から編集画面に表示する）。
     init(item: LifeItem) {
         title = item.title
+        eventColor = item.eventColor
+        scheduleKind = item.scheduleKind
         date = LifeCalendar.startOfDay(item.date)
         isAllDay = !item.hasTime
         time = item.hasTime ? item.date : LifeCalendar.date(on: item.date, hour: Self.defaultHour, minute: 0)
@@ -47,11 +77,13 @@ struct NewEventDraft: Equatable {
             ownership: .personal,
             date: isAllDay ? day : ClockTime(date: time).date(on: day),
             hasTime: !isAllDay,
-            assignee: .me
+            assignee: .me,
+            eventColor: eventColor,
+            scheduleKind: scheduleKind
         )
     }
 
-    /// 元の予定の ID・持ち主などを保ったまま、編集できる3項目だけを反映する。
+    /// 元の予定の ID・持ち主などを保ったまま、編集内容を反映する。
     func applying(to item: LifeItem) -> LifeItem? {
         guard canSave, item.kind == .event else { return nil }
         let day = LifeCalendar.startOfDay(date)
@@ -59,6 +91,8 @@ struct NewEventDraft: Equatable {
         updated.title = trimmedTitle
         updated.date = isAllDay ? day : ClockTime(date: time).date(on: day)
         updated.hasTime = !isAllDay
+        updated.eventColor = eventColor
+        updated.scheduleKind = scheduleKind
         // 「あとで」で表示日が変わっていた場合も、利用者が選んだ新しい日を表示する。
         updated.deferredTo = nil
         return updated
@@ -84,6 +118,7 @@ struct EventEditSession: Equatable {
 
 /// 日付のマスの下の小さな点（Build 19）。予定は登録した人の色、ほかはカテゴリー色
 enum CalendarDayMarker: Hashable {
+    case eventColor(CalendarEventColor)
     case registrant(ItemRegistrant)
     case kind(LifeItemKind)
 }
@@ -188,11 +223,16 @@ final class CalendarViewModel {
     /// そのあとに予定以外の種類のカテゴリー色。同じ色は1日に1つ、最大3つ。「すべて／自分／共有」の絞り込みに従う
     func dayMarkers(on date: Date) -> [CalendarDayMarker] {
         let items = store.items(on: date, scope: appState.effectiveScope)
-        let registrants = Set(items.filter { $0.kind == .event }.map { store.registrant(of: $0) })
+        let events = items.filter { $0.kind == .event }
+        let colors = Set(events.compactMap(\.eventColor))
+        let customMarkers = CalendarEventColor.allCases
+            .filter { $0 != .automatic && colors.contains($0) }.map(CalendarDayMarker.eventColor)
+        let registrants = Set(events.filter { $0.eventColor == nil || $0.eventColor == .automatic }
+            .map { store.registrant(of: $0) })
         let eventMarkers = ItemRegistrant.allCases.filter { registrants.contains($0) }.map(CalendarDayMarker.registrant)
         let kinds = Set(items.map(\.kind))
         let kindMarkers = LifeItemKind.allCases.filter { $0 != .event && kinds.contains($0) }.map(CalendarDayMarker.kind)
-        return Array((eventMarkers + kindMarkers).prefix(Self.maxMarkerCount))
+        return Array((customMarkers + eventMarkers + kindMarkers).prefix(Self.maxMarkerCount))
     }
 
     /// 予定を最初に登録した人（Build 19。予定でなければ nil）。自分だけの予定は「自分」
@@ -223,10 +263,17 @@ final class CalendarViewModel {
         displayedMonth = month
     }
 
+    func hasDayOff(on date: Date) -> Bool {
+        store.items(on: date, scope: appState.effectiveScope).contains {
+            $0.kind == .event && $0.scheduleKind == .dayOff
+        }
+    }
+
     func accessibilityLabel(for date: Date) -> String {
         let count = itemCount(on: date)
         var parts = [LifeFormatters.spokenDate(date)]
         if isToday(date) { parts.append("今日") }
+        if hasDayOff(on: date) { parts.append("休みあり") }
         parts.append(count > 0 ? "\(count)件" : "予定なし")
         return parts.joined(separator: "、")
     }
@@ -244,7 +291,7 @@ final class CalendarViewModel {
     }
 
     func detailText(for item: LifeItem) -> String {
-        var parts = [item.kind.label, item.ownership.label]
+        var parts = [item.scheduleLabel ?? item.kind.label, item.ownership.label]
         if let assignee = item.assignee {
             parts.append("担当：\(appState.profile.displayName(for: assignee))")
         }
@@ -273,14 +320,18 @@ final class CalendarViewModel {
     /// - Returns: 保存したら true
     @discardableResult
     func saveEvent(_ draft: NewEventDraft) -> Bool {
-        guard let item = draft.makeItem() else { return false }
-        let ownership: Ownership
-        if draft.destination == .household, eventSharingBlock == nil {
-            ownership = store.add([item], destination: .household) == 1 ? .shared : .personal
-        } else {
-            store.add([item])
-            ownership = .personal
+        let items = draft.makeItems()
+        guard let item = items.first, items.count <= 31 else { return false }
+        let destination: SaveDestination = draft.destination == .household && eventSharingBlock == nil ? .household : .personal
+        let existingScope: ScopeFilter = destination == .household ? .shared : .mine
+        let newItems = items.count == 1 ? items : items.filter { occurrence in
+            !store.items(on: occurrence.date, scope: existingScope).contains {
+                $0.kind == .event && $0.date == occurrence.date && $0.title == occurrence.title
+                    && $0.hasTime == occurrence.hasTime && $0.scheduleKind == occurrence.scheduleKind
+            }
         }
+        let sharedCount = store.add(newItems, destination: destination)
+        let ownership: Ownership = destination == .household && (newItems.isEmpty || sharedCount > 0) ? .shared : .personal
         select(item.date)
         displayedMonth = LifeCalendar.startOfMonth(item.date)
         // 表示している範囲で見えないときは「すべて」に戻す（自分の予定を「共有」だけで、共有の予定を「自分」だけで見ていたとき）

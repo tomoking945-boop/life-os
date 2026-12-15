@@ -49,7 +49,7 @@ describe('Build 13：共有の支出と Functions', () => {
     const block = rules.slice(rules.indexOf('match /expenses/{expenseID}'), rules.indexOf('// notificationLog など'));
     assert.ok(block.length > 0);
     // Build 29（2026-12-08）：任意の用途（purpose）を hasOnly に足した。必須の9項目（hasAll）は変えていないことも確かめる
-    assert.match(block, /keys\(\)\.hasOnly\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt',\s*'purpose'\s*\]\)/);
+    assert.match(block, /keys\(\)\.hasOnly\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt',\s*'purpose', 'customCategoryName'\s*\]\)/);
     assert.match(block, /keys\(\)\.hasAll\(\[\s*'schemaVersion', 'title', 'amount', 'category', 'date', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'\s*\]\)/);
     assert.match(block, /'money' in get\(/);
     assert.match(block, /allow read: if isMember\(groupID\);/);
