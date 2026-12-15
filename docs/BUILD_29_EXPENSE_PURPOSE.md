@@ -172,3 +172,7 @@ Functions・Hosting・インデックスの公開は不要です。
 
 - Rules を公開する前に Build 29 を配ると、共有の支出に用途を付けたときだけ保存先が「自分だけ」になります（上の順番を守れば起きません）。
 - エミュレーター・Xcode のテストはこの作業環境では実行できていません。Mac での結果を確かめてから main に取り込んでください。
+
+## 本番公開と TestFlight での確認結果
+
+2026-12-15 に本番の kurashi-os-production へ Firestore Rules を公開しました。Firebase コンソールで、公開版が GitHub の Build 29（4b758f4）のルールと一致し、validExpensePurpose が入っていることを確認しました。ユーザーから Build 29 の TestFlight アップロードと実機での動作確認の完了が報告されました。確認した端末台数・項目別の結果は未報告です。
