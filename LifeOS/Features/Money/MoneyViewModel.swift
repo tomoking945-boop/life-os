@@ -994,9 +994,12 @@ final class MoneyViewModel {
         [expense.categoryDisplayName, LifeFormatters.dateNoting(expense.date, now: now), destinationLabel(for: expense)].joined(separator: "・")
     }
 
-    /// 検索結果の VoiceOver（店名・補足・合計・一致した商品）
+    /// 検索結果の VoiceOver（店名・補足・合計・一致した用途と商品）
     func searchSpokenLabel(for result: ExpenseSearchResult) -> String {
         var parts = [result.expense.title, searchDetailText(for: result.expense), "合計 \(LifeFormatters.yenSpoken(result.expense.amount))"]
+        if let purpose = result.matchedPurpose {
+            parts.append("用途 \(purpose)")
+        }
         let shown = result.matchedItems.prefix(ExpenseSearch.maxMatchedItemsShown)
         if !shown.isEmpty {
             parts.append("一致した商品 " + shown.map { "\($0.name) \(LifeFormatters.yenSpoken($0.amount))" }.joined(separator: "、"))
