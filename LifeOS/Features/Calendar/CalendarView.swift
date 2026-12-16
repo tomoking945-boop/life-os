@@ -5,6 +5,8 @@ import SwiftUI
 /// Calm Future 第4段階：時間帯の背景・セリフ体の見出し・カテゴリー色の点・細い線で区切るその日の一覧。
 struct CalendarView: View {
     @State private var viewModel: CalendarViewModel
+    @State private var isEventSearchPresented = false
+    @State private var searchDestination: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
@@ -17,19 +19,20 @@ struct CalendarView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: LifeSpacing.sectionGap) {
-                LifeScreenHeader(eyebrow: "CALENDAR", title: "カレンダー")
-
-                if viewModel.showsScopeFilter {
-                    LifeSegmentControl(ScopeFilter.allCases, selection: $viewModel.scope) { $0.title }
+        ScrollViewReader { scroll in
+            calendarContent
+                .sheet(isPresented: $isEventSearchPresented, onDismiss: {
+                    guard let date = searchDestination else { return }
+                    searchDestination = nil
+                    viewModel.showDay(date)
+                    scroll.scrollTo("calendar.selectedDay", anchor: .top)
+                }) {
+                    CalendarEventSearchView(viewModel: viewModel) { item in
+                        searchDestination = item.displayDate
+                        isEventSearchPresented = false
+                    }
+                    .lifeSheetPresentation()
                 }
-
-                monthCard
-                selectedDaySection
-            }
-            .padding(.horizontal, LifeSpacing.screenHorizontal)
-            .padding(.vertical, LifeSpacing.screenVertical)
         }
         .lifeScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
@@ -120,6 +123,37 @@ struct CalendarView: View {
                 .presentationDetents([.medium, .large])
                 .lifeSheetPresentation()
             }
+        }
+    }
+
+    private var calendarContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: LifeSpacing.sectionGap) {
+                LifeScreenHeader(eyebrow: "CALENDAR", title: "カレンダー") {
+                    Button {
+                        isEventSearchPresented = true
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(LifeTypography.body)
+                            .foregroundStyle(LifeColors.primary)
+                            .frame(width: LifeSpacing.minTapTarget, height: LifeSpacing.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("予定を探す")
+                    .accessibilityIdentifier("calendar.search")
+                }
+
+                if viewModel.showsScopeFilter {
+                    LifeSegmentControl(ScopeFilter.allCases, selection: $viewModel.scope) { $0.title }
+                }
+
+                monthCard
+                selectedDaySection
+                    .id("calendar.selectedDay")
+            }
+            .padding(.horizontal, LifeSpacing.screenHorizontal)
+            .padding(.vertical, LifeSpacing.screenVertical)
         }
     }
 
