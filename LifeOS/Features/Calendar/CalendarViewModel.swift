@@ -123,6 +123,14 @@ enum CalendarDayMarker: Hashable {
     case kind(LifeItemKind)
 }
 
+struct CalendarEventSearchResults {
+    let upcoming: [LifeItem]
+    let past: [LifeItem]
+
+    static let empty = CalendarEventSearchResults(upcoming: [], past: [])
+    var isEmpty: Bool { upcoming.isEmpty && past.isEmpty }
+}
+
 /// 月表示の1マス（前月分の空白は date が nil）
 struct CalendarDayCell: Identifiable, Hashable {
     let id: Int
@@ -276,6 +284,39 @@ final class CalendarViewModel {
         if hasDayOff(on: date) { parts.append("休みあり") }
         parts.append(count > 0 ? "\(count)件" : "予定なし")
         return parts.joined(separator: "、")
+    }
+
+    // MARK: - 予定の検索
+
+    var eventSearchScope: ScopeFilter { appState.effectiveScope }
+
+    /// カレンダーに表示できる予定を、読み込み済みのデータから探す。
+    func searchEvents(matching query: String, now: Date = LifeCalendar.now) -> CalendarEventSearchResults {
+        let needle = ExpenseSearchText.normalized(query)
+        guard !needle.isEmpty else { return .empty }
+
+        let scope = eventSearchScope
+        let matching = store.visibleItems.filter { item in
+            guard item.kind == .event, !item.isDropped, scope.includes(item.ownership) else { return false }
+            let title = ExpenseSearchText.normalized(item.title)
+            let schedule = ExpenseSearchText.normalized(item.scheduleLabel ?? "")
+            return title.contains(needle) || schedule.contains(needle)
+        }
+        .sorted { lhs, rhs in
+            if lhs.displayDate != rhs.displayDate { return lhs.displayDate < rhs.displayDate }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+
+        let today = LifeCalendar.startOfDay(now)
+        return CalendarEventSearchResults(
+            upcoming: matching.filter { $0.displayDate >= today },
+            past: matching.reversed().filter { $0.displayDate < today }
+        )
+    }
+
+    func showDay(_ date: Date) {
+        select(date)
+        displayedMonth = LifeCalendar.startOfMonth(date)
     }
 
     // MARK: - 選択日の項目
