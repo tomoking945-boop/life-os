@@ -56,6 +56,7 @@
 - [個人データのバックアップ・復元（Build 28）](docs/BUILD_28_PERSONAL_BACKUP_RESTORE.md)
 - [家計簿の用途欄（Build 29）](docs/BUILD_29_EXPENSE_PURPOSE.md)
 - [予定ごとの色・勤務予定・家計簿の自作カテゴリー（Build 30）](docs/BUILD_30_CALENDAR_AND_CUSTOM_CATEGORIES.md)
+- [家計簿の用途・カテゴリー検索（Build 31）](docs/BUILD_31_EXPENSE_PURPOSE_CATEGORY_SEARCH.md)
 
 ## UIプロトタイプの動かし方
 

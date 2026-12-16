@@ -49,6 +49,8 @@ struct ExpenseSearchResult: Identifiable, Equatable {
     let expense: Expense
     /// 店名・支出のタイトルで一致した
     let matchesTitle: Bool
+    /// 一致した用途。保存時の表記で表示する
+    let matchedPurpose: String?
     /// 商品名で一致した明細（表示順）
     let matchedItems: [ExpenseLineItem]
 
@@ -70,7 +72,7 @@ enum ExpenseSearch {
     /// 検索結果の1行に出す、一致した商品の数
     static let maxMatchedItemsShown = 3
 
-    /// 店名・支出のタイトルと、商品明細の商品名から、部分一致で探す。検索語が空なら結果も空（通常の一覧へ戻る）。
+    /// 店名・支出のタイトル・商品名・用途・カテゴリーから、部分一致で探す。検索語が空なら結果も空（通常の一覧へ戻る）。
     /// 新しい日付の順（同じ日は ID の順）。同じ支出は1回だけ
     static func search(
         _ query: String,
@@ -90,8 +92,17 @@ enum ExpenseSearch {
             checkedItems += items.count
             let matchesTitle = ExpenseSearchText.normalized(expense.title).contains(needle)
             let matched = items.filter { ExpenseSearchText.normalized($0.name).contains(needle) }
-            if matchesTitle || !matched.isEmpty {
-                results.append(ExpenseSearchResult(expense: expense, matchesTitle: matchesTitle, matchedItems: matched))
+            let matchedPurpose = expense.purpose.flatMap { purpose in
+                ExpenseSearchText.normalized(purpose).contains(needle) ? purpose : nil
+            }
+            let matchesCategory = ExpenseSearchText.normalized(expense.categoryDisplayName).contains(needle)
+            if matchesTitle || matchedPurpose != nil || matchesCategory || !matched.isEmpty {
+                results.append(ExpenseSearchResult(
+                    expense: expense,
+                    matchesTitle: matchesTitle,
+                    matchedPurpose: matchedPurpose,
+                    matchedItems: matched
+                ))
             }
         }
         results.sort { lhs, rhs in

@@ -297,13 +297,13 @@ struct MoneyView: View {
 
     // MARK: - 家計簿の検索（Build 23）
 
-    /// 検索欄（店名・商品名）。入力した言葉は保存しない。消すボタンで通常の一覧へ戻る
+    /// 検索欄（店名・商品名・用途・カテゴリー）。入力した言葉は保存しない。消すボタンで通常の一覧へ戻る
     private var searchField: some View {
         HStack(spacing: LifeSpacing.xs) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(LifeColors.secondaryText)
                 .accessibilityHidden(true)
-            TextField("店名・商品名で探す", text: $viewModel.searchText)
+            TextField("店名・商品名・用途・カテゴリー", text: $viewModel.searchText)
                 .font(LifeTypography.body)
                 .foregroundStyle(LifeColors.text)
                 .focused($isSearchFocused)
@@ -313,7 +313,7 @@ struct MoneyView: View {
                 .onSubmit { isSearchFocused = false }
                 .frame(minHeight: LifeSpacing.minTapTarget)
                 .accessibilityLabel("支出を探す")
-                .accessibilityHint("店名・支出のタイトル・商品名で探します。この iPhone の中だけで探し、検索した言葉は保存しません")
+                .accessibilityHint("店名・支出のタイトル・商品名・用途・カテゴリーで探します。この iPhone の中だけで探し、検索した言葉は保存しません")
                 .accessibilityIdentifier("money.search")
             if !viewModel.searchText.isEmpty {
                 Button {
@@ -346,7 +346,7 @@ struct MoneyView: View {
                 LifeEmptyState(
                     systemImage: "magnifyingglass",
                     title: "該当する支出はありません",
-                    message: "店名・商品名の一部でも探せます。絞り込みを「すべて」に戻すと見つかることがあります。"
+                    message: "店名・商品名・用途・カテゴリーの一部で探せます。絞り込みを「すべて」に戻すと見つかることがあります。"
                 )
                 .frame(maxWidth: .infinity)
                 .lifeSurface(.sunken, cornerRadius: LifeRadius.band)
@@ -429,6 +429,11 @@ struct MoneyView: View {
                     if result.expense.isShared {
                         HouseholdSharedMark()
                     }
+                }
+                if let purpose = result.matchedPurpose {
+                    Text("用途：\(purpose)")
+                        .font(LifeTypography.footnote)
+                        .foregroundStyle(LifeColors.secondaryText)
                 }
                 ForEach(Array(result.matchedItems.prefix(ExpenseSearch.maxMatchedItemsShown))) { item in
                     HStack(alignment: .firstTextBaseline, spacing: LifeSpacing.sm) {
