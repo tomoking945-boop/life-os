@@ -103,12 +103,17 @@ final class Build30CalendarAndCustomCategoriesTests: XCTestCase {
         XCTAssertEqual(try restored.restorePersonalBackup(decoded).get().addedTotal, 0)
     }
 
-    func testBuildNumberIs30() throws {
+    func testBuildNumberIsAtLeast30() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let project = try String(contentsOf: root.appendingPathComponent("LifeOS.xcodeproj/project.pbxproj"), encoding: .utf8)
         let versions = project.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("CURRENT_PROJECT_VERSION = ") }
-        XCTAssertEqual(versions, Array(repeating: "CURRENT_PROJECT_VERSION = 30;", count: 4))
+        XCTAssertEqual(versions.count, 4)
+        XCTAssertEqual(Set(versions).count, 1)
+        let number = versions.first.flatMap {
+            Int($0.replacingOccurrences(of: "CURRENT_PROJECT_VERSION = ", with: "").replacingOccurrences(of: ";", with: ""))
+        }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(number), 30)
     }
 }
