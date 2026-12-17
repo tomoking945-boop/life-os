@@ -7,7 +7,13 @@ struct CalendarView: View {
     @State private var viewModel: CalendarViewModel
     @State private var isEventSearchPresented = false
     @State private var searchDestination: Date?
+    @State private var monthlyShiftSheet: MonthlyShiftSheet?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum MonthlyShiftSheet: String, Identifiable {
+        case entry, lastResult
+        var id: String { rawValue }
+    }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
@@ -37,6 +43,13 @@ struct CalendarView: View {
         .lifeScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
         .quickAddAccessory()
+        .sheet(item: $monthlyShiftSheet) { sheet in
+            MonthlyShiftEntryView(
+                viewModel: viewModel,
+                receipt: sheet == .lastResult ? viewModel.latestMonthlyShiftReceipt : nil
+            )
+            .lifeSheetPresentation()
+        }
         // 予定の削除の確認（Build 13）。「予定を削除」は赤（破壊的な操作）
         .alert(
             "この予定を削除しますか？",
@@ -149,12 +162,32 @@ struct CalendarView: View {
                 }
 
                 monthCard
+                monthlyShiftActions
                 selectedDaySection
                     .id("calendar.selectedDay")
             }
             .padding(.horizontal, LifeSpacing.screenHorizontal)
             .padding(.vertical, LifeSpacing.screenVertical)
         }
+    }
+
+    private var monthlyShiftActions: some View {
+        VStack(alignment: .leading, spacing: LifeSpacing.xxs) {
+            Button {
+                monthlyShiftSheet = .entry
+            } label: {
+                Label("勤務予定をまとめて登録", systemImage: "calendar.badge.plus")
+            }
+            .accessibilityIdentifier("calendar.monthlyShiftEntry")
+            if viewModel.latestMonthlyShiftReceipt != nil {
+                Button("前回の登録結果を見る") {
+                    monthlyShiftSheet = .lastResult
+                }
+            }
+        }
+        .font(LifeTypography.callout)
+        .foregroundStyle(LifeColors.primary)
+        .buttonStyle(.plain)
     }
 
     // MARK: - 月表示
