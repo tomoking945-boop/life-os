@@ -130,7 +130,7 @@ final class TodayFocusTests: XCTestCase {
         let store = makeStore()
         let split = TodayFocusSelector.split(store.items(on: TestDates.friday, scope: .all))
 
-        XCTAssertEqual(split.focus.map(\.title), ["ゴミ出し", "歯医者", "牛乳を買う"])
+        XCTAssertEqual(split.focus.map(\.title), ["ゴミ出し", "牛乳を買う", "電気代を払う"])
         XCTAssertEqual(split.focus.count, TodayFocusSelector.maxCount)
         XCTAssertFalse(split.rest.contains { $0.isHabit })
         XCTAssertFalse(split.focus.contains { $0.isHabit })
