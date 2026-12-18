@@ -156,6 +156,7 @@ final class CalendarViewModel {
     var eventEditError: String?
     /// 削除の確認を出している予定（Build 13）
     var eventPendingDeletion: LifeItem?
+    private(set) var latestMonthlyShiftReceipt: MonthlyShiftReceipt?
 
     init(store: LifeStore, appState: AppState, now: Date = LifeCalendar.now) {
         self.store = store
@@ -186,16 +187,19 @@ final class CalendarViewModel {
         return Array(symbols[offset...] + symbols[..<offset])
     }
 
-    var dayCells: [CalendarDayCell] {
-        let weekday = calendar.component(.weekday, from: displayedMonth)
+    var dayCells: [CalendarDayCell] { dayCells(in: displayedMonth) }
+
+    func dayCells(in month: Date) -> [CalendarDayCell] {
+        let start = LifeCalendar.startOfMonth(month)
+        let weekday = calendar.component(.weekday, from: start)
         let leadingBlanks = (weekday - calendar.firstWeekday + 7) % 7
-        let dayCount = calendar.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
+        let dayCount = calendar.range(of: .day, in: .month, for: start)?.count ?? 0
 
         let blanks = (0..<leadingBlanks).map { CalendarDayCell(id: -($0 + 1), date: nil) }
         let days = (0..<dayCount).map { offset in
             CalendarDayCell(
                 id: offset + 1,
-                date: calendar.date(byAdding: .day, value: offset, to: displayedMonth)
+                date: calendar.date(byAdding: .day, value: offset, to: start)
             )
         }
         return blanks + days
@@ -381,6 +385,38 @@ final class CalendarViewModel {
         }
         eventDraft = nil
         return true
+    }
+
+    // MARK: - 勤務予定の一括登録（Build 33）
+
+    func monthlyShiftPreview(for draft: MonthlyShiftDraft) -> [MonthlyShiftPreview] {
+        let existing = Set(store.visibleItems.compactMap { item -> MonthlyShiftEntry? in
+            guard !item.isDropped, item.kind == .event, let kind = item.scheduleKind,
+                  MonthlyShiftDraft.shiftKinds.contains(kind) else { return nil }
+            let isSameOwner = draft.destination == .personal
+                ? item.ownership == .personal
+                : item.ownership == .shared && store.registrant(of: item) == .me
+            guard isSameOwner else { return nil }
+            return MonthlyShiftEntry(day: LifeCalendar.startOfDay(item.displayDate), kind: kind)
+        })
+        return draft.entries.map { MonthlyShiftPreview(entry: $0, isAlreadyRegistered: existing.contains($0)) }
+    }
+
+    func saveMonthlyShifts(_ draft: MonthlyShiftDraft) throws -> MonthlyShiftReceipt {
+        let rows = monthlyShiftPreview(for: draft)
+        guard let firstDay = rows.first?.entry.day else { throw MonthlyShiftSaveError.empty }
+        if draft.destination == .household, eventSharingBlock != nil { throw MonthlyShiftSaveError.unavailable }
+
+        let receipt = MonthlyShiftReceipt(destination: draft.destination, rows: rows)
+        let events = rows.filter { !$0.isAlreadyRegistered }.map { $0.entry.makeEvent() }
+        try store.addMonthlyShiftEvents(events, destination: draft.destination) { [weak receipt] day, didSave in
+            receipt?.finishSharing(day: day, didSave: didSave)
+        }
+        latestMonthlyShiftReceipt = receipt
+        showDay(firstDay)
+        let ownership: Ownership = draft.destination == .personal ? .personal : .shared
+        if !appState.effectiveScope.includes(ownership) { scope = .all }
+        return receipt
     }
 
     // MARK: - 予定の編集（Build 15）

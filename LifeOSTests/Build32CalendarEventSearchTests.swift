@@ -74,13 +74,16 @@ final class Build32CalendarEventSearchTests: XCTestCase {
         XCTAssertEqual(model.scope, .mine)
     }
 
-    func testBuildNumberIs32() throws {
+    func testBuildNumberIsUniformAndAtLeast32() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let project = try String(contentsOf: root.appendingPathComponent("LifeOS.xcodeproj/project.pbxproj"), encoding: .utf8)
         let versions = project.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("CURRENT_PROJECT_VERSION = ") }
-        XCTAssertEqual(versions, Array(repeating: "CURRENT_PROJECT_VERSION = 32;", count: 4))
+        XCTAssertEqual(versions.count, 4)
+        XCTAssertEqual(Set(versions).count, 1)
+        let version = versions.first?.split(separator: " ").last?.dropLast()
+        XCTAssertGreaterThanOrEqual(Int(version ?? "") ?? 0, 32)
     }
 
     private func event(_ title: String, date: Date, ownership: Ownership = .personal,

@@ -478,19 +478,13 @@ final class SharedItemsService: HouseholdItemSyncing {
 
     func createHouseholdItem(_ item: LifeItem, convertingLocal: Bool) {
         guard let backend, let groupID, let fields = SharedItemPayload.createFields(for: item) else {
-            store?.householdCreateFailed(item, convertingLocal: convertingLocal)
-            lastFailure = .other
-            notice = SharedItemsFailure.other.fallbackNotice
+            handleCreateFailure(.other, item: item, convertingLocal: convertingLocal)
             return
         }
         backend.create(groupID: groupID, id: item.id, fields: fields) { [weak self] failure in
             guard let self else { return }
             if let failure {
-                // 断られた：新しく作った項目は「自分だけ」として端末に残す（消さない）。変換なら端末の項目がそのまま残る。
-                // 画面の上に「共有できなかったため、自分だけに保存しました」を出す（2026-10-28 Build 9。以前は出していなかった）
-                self.store?.householdCreateFailed(item, convertingLocal: convertingLocal)
-                self.lastFailure = failure
-                self.notice = failure.fallbackNotice
+                self.handleCreateFailure(failure, item: item, convertingLocal: convertingLocal)
             } else {
                 // サーバーに保存できた：送信待ちの印を外す。変換なら端末の個人項目を片付ける（ここまでは消さない）
                 self.store?.finishHouseholdCreate(item.id)
@@ -499,6 +493,12 @@ final class SharedItemsService: HouseholdItemSyncing {
                 }
             }
         }
+    }
+
+    private func handleCreateFailure(_ failure: SharedItemsFailure, item: LifeItem, convertingLocal: Bool) {
+        let keptPersonal = store?.householdCreateFailed(item, convertingLocal: convertingLocal) ?? true
+        lastFailure = failure
+        notice = keptPersonal ? failure.fallbackNotice : "\(LifeFormatters.dateWithYear(item.date))の予定を共有できませんでした（\(failure.reason)）。"
     }
 
     func updateHouseholdItem(_ item: LifeItem) {

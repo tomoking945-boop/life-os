@@ -58,6 +58,7 @@
 - [予定ごとの色・勤務予定・家計簿の自作カテゴリー（Build 30）](docs/BUILD_30_CALENDAR_AND_CUSTOM_CATEGORIES.md)
 - [家計簿の用途・カテゴリー検索（Build 31）](docs/BUILD_31_EXPENSE_PURPOSE_CATEGORY_SEARCH.md)
 - [カレンダーの予定検索（Build 32）](docs/BUILD_32_CALENDAR_EVENT_SEARCH.md)
+- [1か月分の勤務予定の一括登録（Build 33）](docs/BUILD_33_MONTHLY_SHIFT_ENTRY.md)
 
 ## UIプロトタイプの動かし方
 

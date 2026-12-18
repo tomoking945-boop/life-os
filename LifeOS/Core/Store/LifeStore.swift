@@ -47,6 +47,8 @@ final class LifeStore {
     /// 共有の保存の結果がまだ届いていない作成（2026-10-28 Build 9）。
     /// Firestore から空・古い一覧が届いても、結果が届くまでは画面から消さない
     @ObservationIgnored private var pendingHouseholdCreates: [LifeItem.ID: LifeItem] = [:]
+    /// 一括登録だけが使う日ごとの結果。失敗時の保存先の切り替えを行わない作成も、この辞書で識別する。
+    @ObservationIgnored private var monthlyShiftCompletions: [LifeItem.ID: (Bool) -> Void] = [:]
     /// 送信待ちの作成の数（確認用。2026-10-28 Build 10）
     var pendingHouseholdCreateCount: Int { pendingHouseholdCreates.count }
 
@@ -863,10 +865,7 @@ final class LifeStore {
         var sharedCount = 0
         for item in newItems {
             if let sync = householdSync, canShareInHousehold(item.kind), HouseholdItemPolicy.canShare(item) {
-                let shared = Self.householdCopy(of: item)
-                householdItems.append(shared)
-                pendingHouseholdCreates[shared.id] = shared
-                sync.createHouseholdItem(shared, convertingLocal: false)
+                enqueueHouseholdCreate(item, using: sync)
                 sharedCount += 1
             } else {
                 local.append(Self.personalCopy(item))
@@ -874,6 +873,39 @@ final class LifeStore {
         }
         if !local.isEmpty { add(local) }
         return sharedCount
+    }
+
+    private func enqueueHouseholdCreate(_ item: LifeItem, using sync: HouseholdItemSyncing, convertingLocal: Bool = false) {
+        let shared = Self.householdCopy(of: item)
+        householdItems.append(shared)
+        pendingHouseholdCreates[shared.id] = shared
+        sync.createHouseholdItem(shared, convertingLocal: convertingLocal)
+    }
+
+    func addMonthlyShiftEvents(
+        _ events: [LifeItem],
+        destination: SaveDestination,
+        onShareResult: @escaping (Date, Bool) -> Void
+    ) throws {
+        guard !events.isEmpty else { return }
+        if destination == .personal {
+            let candidate = items + events.map(Self.personalCopy)
+            if persists, !LocalStorage.save(snapshot(items: candidate), to: Self.fileName) {
+                throw MonthlyShiftSaveError.deviceStorage
+            }
+            items = candidate
+            notifyItemObservers()
+            return
+        }
+
+        guard let sync = householdSync, sync.eventSharingBlock == nil,
+              sync.allowsSharing(.event), events.allSatisfy(HouseholdItemPolicy.canShare) else {
+            throw MonthlyShiftSaveError.unavailable
+        }
+        for event in events {
+            monthlyShiftCompletions[event.id] = { didSave in onShareResult(event.date, didSave) }
+            enqueueHouseholdCreate(event, using: sync)
+        }
     }
 
     /// 端末の項目を「わが家で共有」にする（利用者が編集画面で選んだときだけ）。
@@ -887,10 +919,7 @@ final class LifeStore {
               canShareInHousehold(item.kind),
               HouseholdItemPolicy.canShare(item),
               let sync = householdSync else { return false }
-        let shared = Self.householdCopy(of: item)
-        householdItems.append(shared)
-        pendingHouseholdCreates[shared.id] = shared
-        sync.createHouseholdItem(shared, convertingLocal: true)
+        enqueueHouseholdCreate(item, using: sync, convertingLocal: true)
         return true
     }
 
@@ -934,19 +963,24 @@ final class LifeStore {
         removeConvertedLocalItems([id])
     }
 
-    /// 共有の保存が断られたとき（SharedItemsService から）。
-    /// 新しく作った項目は「自分だけ」として端末に残す（消さない）。変換なら端末の項目がそのまま残っている
-    func householdCreateFailed(_ item: LifeItem, convertingLocal: Bool) {
+    /// 共有の保存が断られたとき、従来の作成と変換では個人の予定を端末に残す。
+    /// 一括登録では結果をその日に返し、保存先を切り替えない。
+    func householdCreateFailed(_ item: LifeItem, convertingLocal: Bool) -> Bool {
         pendingHouseholdCreates[item.id] = nil
         householdItems.removeAll { $0.id == item.id }
-        guard !convertingLocal, !items.contains(where: { $0.id == item.id }) else { return }
+        if let completion = monthlyShiftCompletions.removeValue(forKey: item.id) {
+            completion(false)
+            return false
+        }
+        guard !convertingLocal, !items.contains(where: { $0.id == item.id }) else { return true }
         items.append(Self.personalCopy(item))
         save()
+        return true
     }
 
     /// 共有項目の表示を消す（退出・わが家の削除・サインアウトのとき）。端末の個人データは消さない
     func clearHouseholdItems() {
-        // 送信待ちの作成の印も外す（結果が届けば、断られたものは householdCreateFailed で自分だけに残る）
+        // 送信待ちの表示を外す。共有の結果を受ける処理は、返事が来るまで残す。
         pendingHouseholdCreates = [:]
         lastHouseholdSnapshotIDs = []
         if !householdRegistrants.isEmpty { householdRegistrants = [:] }
@@ -972,6 +1006,7 @@ final class LifeStore {
     /// 共有の作成がサーバーで受け付けられたとき（SharedItemsService から）：送信待ちの印を外す
     func finishHouseholdCreate(_ id: LifeItem.ID) {
         pendingHouseholdCreates[id] = nil
+        monthlyShiftCompletions.removeValue(forKey: id)?(true)
     }
 
     private func removeConvertedLocalItems(_ ids: Set<LifeItem.ID>) {
