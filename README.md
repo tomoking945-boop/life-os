@@ -60,6 +60,7 @@
 - [カレンダーの予定検索（Build 32）](docs/BUILD_32_CALENDAR_EVENT_SEARCH.md)
 - [1か月分の勤務予定の一括登録（Build 33）](docs/BUILD_33_MONTHLY_SHIFT_ENTRY.md)
 - [今日の勤務予定と優先するやること（Build 34）](docs/BUILD_34_TODAY_SHIFTS_AND_PRIORITIES.md)
+- [今日のやることの達成（Build 35）](docs/BUILD_35_DAILY_TASK_CELEBRATION.md)
 
 ## UIプロトタイプの動かし方
 
