@@ -50,9 +50,6 @@ final class TodayViewModel {
     /// いちばん上に出す一言。
     /// 次の予定があれば「10:30の歯医者まで1時間20分」、無ければ余白を伝える。
     var ambientMessage: String {
-        if isFocusCompleted {
-            return focusCompletedMessage
-        }
         if let next = nextEvent, let duration = LifeFormatters.duration(from: now, to: next.displayDate) {
             return "\(timeText(for: next))の\(next.title)まで\(duration)"
         }
@@ -67,7 +64,8 @@ final class TodayViewModel {
         if energy == .low {
             return "今日は軽めで大丈夫です"
         }
-        let open = focusItems.filter { !$0.isCompleted }.count
+        let progress = focusProgress
+        let open = progress.total - progress.completed
         if open > 0 {
             return "今日は\(open)つだけで十分です"
         }
@@ -186,12 +184,11 @@ final class TodayViewModel {
         nextEvent?.id == item.id
     }
 
-    /// 3つとも終わったか
-    var isFocusCompleted: Bool {
-        !focusItems.isEmpty && focusItems.allSatisfy(\.isCompleted)
-    }
+    var focusProgress: DailyTaskProgress { DailyTaskProgress(focusSplit.focus) }
 
-    let focusCompletedMessage = "今日の大事なこと、完了。"
+    var isFocusCompleted: Bool { focusProgress.isComplete }
+
+    let focusCompletedMessage = "今日の大事なこと、完了。おつかれさまでした。"
 
     // MARK: - 予定を登録した人（Build 19）
 
@@ -223,6 +220,13 @@ final class TodayViewModel {
 
     func toggle(_ item: LifeItem) {
         store.toggleCompletion(of: item.id, at: now)
+    }
+
+    /// 優先欄で最後の1件をチェックしたときだけ、演出の合図を返す。
+    func toggleFocusItem(_ item: LifeItem) -> Bool {
+        let previous = focusProgress
+        toggle(item)
+        return focusProgress.reachedCompletion(from: previous) && appState.claimDailyTaskCelebration(on: now)
     }
 
     // MARK: - あとで
