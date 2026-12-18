@@ -39,6 +39,16 @@ final class AppState {
     /// 今日・カレンダーで共通の「すべて / 自分 / 共有」フィルター
     /// TODO: 今日とカレンダーでフィルターを共有するか、画面ごとに持つかは仕様未定。現状は共有。
     var scope: ScopeFilter = .all
+    private var lastTaskCelebrationDay: Date?
+
+    /// 2つの画面で共通。端末で最後に達成を祝った日だけを記録する。
+    func claimDailyTaskCelebration(on date: Date) -> Bool {
+        if let lastTaskCelebrationDay, LifeCalendar.isSameDay(lastTaskCelebrationDay, date) { return false }
+        lastTaskCelebrationDay = LifeCalendar.startOfDay(date)
+        save()
+        return true
+    }
+
     /// Free / Premium（開発用スイッチで切り替え。StoreKit には接続しない）
     var plan: PlanType = .free
     var profile: UserProfile = MockData.profile
@@ -189,6 +199,7 @@ final class AppState {
         /// はじめての設定（2026-10-09）で追加。以前の保存データには無いため Optional（無ければ完了済みとして扱う）
         var hasCompletedOnboarding: Bool?
         var onboardingProgress: OnboardingProgress?
+        var lastTaskCelebrationDay: Date?
     }
 
     private static let fileName = "app-settings.json"
@@ -211,6 +222,7 @@ final class AppState {
             state.selectedTheme = settings.selectedTheme ?? .forest
             state.hasCompletedOnboarding = settings.hasCompletedOnboarding ?? true
             state.onboardingProgress = settings.onboardingProgress
+            state.lastTaskCelebrationDay = settings.lastTaskCelebrationDay
         } else if !hasSavedFiles {
             // 新しく使い始める人
             state.hasCompletedOnboarding = false
@@ -237,7 +249,8 @@ final class AppState {
                 appearanceMode: appearanceMode,
                 selectedTheme: selectedTheme,
                 hasCompletedOnboarding: hasCompletedOnboarding,
-                onboardingProgress: onboardingProgress
+                onboardingProgress: onboardingProgress,
+                lastTaskCelebrationDay: lastTaskCelebrationDay
             ),
             to: Self.fileName
         )
