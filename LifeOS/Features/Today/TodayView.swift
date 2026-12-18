@@ -36,15 +36,21 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: LifeSpacing.xl) {
                 VStack(alignment: .leading, spacing: LifeSpacing.lg) {
                     header
-                    ambientHeader
                     if viewModel.showsScopeFilter {
                         LifeSegmentControl(ScopeFilter.allCases, selection: $viewModel.scope) { $0.title }
                     }
+                    if !viewModel.todayShifts.isEmpty {
+                        todayShiftsSection
+                    }
+                    if !viewModel.focusItems.isEmpty {
+                        focusSection
+                    }
                 }
 
+                ambientHeader
                 if viewModel.hasNoSchedule {
                     emptyState
-                } else {
+                } else if viewModel.hasRemainingTimeline {
                     timelineSection
                 }
 
@@ -242,7 +248,45 @@ struct TodayView: View {
         }
     }
 
-    // MARK: - Living Timeline（今日これだけ・NEXT・このあと）
+    // MARK: - 今日の勤務予定と今日これだけ
+
+    private var todayShiftsSection: some View {
+        VStack(alignment: .leading, spacing: LifeSpacing.sm) {
+            Text("今日の勤務予定")
+                .font(LifeTypography.editorialHeadline)
+                .foregroundStyle(LifeColors.text)
+                .accessibilityAddTraits(.isHeader)
+            LifeRuledList(viewModel.todayShifts, showsEdges: false) { item in
+                CalendarEventRow(
+                    time: item.showsTime ? viewModel.timeText(for: item) : nil,
+                    title: item.title,
+                    detail: item.title == item.scheduleLabel ? nil : item.scheduleLabel,
+                    registrant: viewModel.registrant(for: item),
+                    eventColor: item.eventColor,
+                    isShared: viewModel.isShared(item)
+                )
+            }
+        }
+        .accessibilityIdentifier("today.shifts")
+    }
+
+    private var focusSection: some View {
+        VStack(alignment: .leading, spacing: LifeSpacing.sm) {
+            Text("今日これだけ")
+                .font(LifeTypography.editorialHeadline)
+                .foregroundStyle(LifeColors.text)
+                .accessibilityAddTraits(.isHeader)
+            LifeRuledList(viewModel.focusItems, showsEdges: false) { item in
+                taskRow(item, detail: viewModel.focusDetail(for: item))
+            }
+        }
+        .padding(LifeSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .lifeSurface(.sunken, cornerRadius: LifeRadius.band)
+        .accessibilityIdentifier("today.priorities")
+    }
+
+    // MARK: - 今日の流れ
 
     private var timelineSection: some View {
         let sections = viewModel.timelineSections
@@ -258,11 +302,10 @@ struct TodayView: View {
                         spokenLabel: section.slot.spokenLabel,
                         tint: viewModel.markerKind(for: section).tint,
                         isTime: viewModel.isTime(section),
-                        isCurrent: viewModel.isCurrent(section),
                         isLast: index == sections.count - 1 && !hasExtra
                     ) {
                         ForEach(section.items) { item in
-                            timelineRow(item)
+                            taskRow(item, detail: viewModel.registrantDetail(viewModel.timelineDetail(for: item), for: item))
                         }
                     }
                 }
@@ -272,12 +315,6 @@ struct TodayView: View {
                 }
             }
 
-            if viewModel.isFocusCompleted {
-                Text(viewModel.focusCompletedMessage)
-                    .font(LifeTypography.editorialCopy)
-                    .foregroundStyle(LifeColors.primary)
-                    .transition(.opacity)
-            }
         }
     }
 
@@ -311,7 +348,7 @@ struct TodayView: View {
             if viewModel.isShowingRest {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(viewModel.extraItems) { item in
-                        taskRow(item)
+                        taskRow(item, detail: viewModel.registrantDetail(viewModel.detailText(for: item), for: item))
                     }
                 }
                 .transition(.opacity)
@@ -319,36 +356,10 @@ struct TodayView: View {
         }
     }
 
-    private func timelineRow(_ item: LifeItem) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: LifeSpacing.xs) {
-                if let number = viewModel.focusNumber(for: item) {
-                    Text(number)
-                        .font(LifeTypography.numeral)
-                        .foregroundStyle(LifeColors.secondaryText)
-                        .frame(width: LifeSpacing.timelineNumeralWidth, alignment: .leading)
-                        .accessibilityHidden(true)
-                }
-                // Build 19：予定は「自分／パートナー／共有」と登録した人の色（カレンダーと同じ意味）
-                LifeTaskRow(
-                    title: item.title,
-                    detail: viewModel.registrantDetail(viewModel.timelineDetail(for: item), for: item),
-                    isCompleted: item.isCompleted,
-                    tint: item.eventColor?.tint ?? viewModel.registrant(for: item)?.tint ?? item.kind.tint,
-                    isShared: viewModel.isShared(item),
-                    onLater: { viewModel.startPostponing(item) }
-                ) {
-                    animate { viewModel.toggle(item) }
-                }
-            }
-
-        }
-    }
-
-    private func taskRow(_ item: LifeItem) -> some View {
+    private func taskRow(_ item: LifeItem, detail: String?) -> some View {
         LifeTaskRow(
             title: item.title,
-            detail: viewModel.registrantDetail(viewModel.detailText(for: item), for: item),
+            detail: detail,
             isCompleted: item.isCompleted,
             tint: item.eventColor?.tint ?? viewModel.registrant(for: item)?.tint ?? item.kind.tint,
             isShared: viewModel.isShared(item),

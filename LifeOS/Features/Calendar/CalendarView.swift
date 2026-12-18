@@ -437,7 +437,7 @@ struct CalendarEventDeleteButton: View {
 struct CalendarEventRow: View {
     let time: String?
     let title: String
-    let detail: String
+    let detail: String?
     /// 最初に登録した人（nil なら出さない）
     var registrant: ItemRegistrant? = nil
     var eventColor: CalendarEventColor? = nil
@@ -469,9 +469,11 @@ struct CalendarEventRow: View {
                     if let registrant {
                         CalendarRegistrantBadge(registrant: registrant)
                     }
-                    Text(detail)
-                        .font(LifeTypography.footnote)
-                        .foregroundStyle(LifeColors.secondaryText)
+                    if let detail {
+                        Text(detail)
+                            .font(LifeTypography.footnote)
+                            .foregroundStyle(LifeColors.secondaryText)
+                    }
                 }
             }
             Spacer(minLength: 0)

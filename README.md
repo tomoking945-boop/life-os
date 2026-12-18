@@ -59,6 +59,7 @@
 - [家計簿の用途・カテゴリー検索（Build 31）](docs/BUILD_31_EXPENSE_PURPOSE_CATEGORY_SEARCH.md)
 - [カレンダーの予定検索（Build 32）](docs/BUILD_32_CALENDAR_EVENT_SEARCH.md)
 - [1か月分の勤務予定の一括登録（Build 33）](docs/BUILD_33_MONTHLY_SHIFT_ENTRY.md)
+- [今日の勤務予定と優先するやること（Build 34）](docs/BUILD_34_TODAY_SHIFTS_AND_PRIORITIES.md)
 
 ## UIプロトタイプの動かし方
 

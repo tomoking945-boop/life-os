@@ -24,42 +24,37 @@ final class TimeOfDayTests: XCTestCase {
 }
 
 final class LivingTimelineTests: XCTestCase {
-    /// 仕様の例（NOW ゴミ / 10:30 歯医者 / 帰宅時 牛乳 …）と同じ並びになる
-    func testMockDayMatchesSpecExample() {
+    func testTodaySeparatesPriorityTasksFromTheRestOfTheTimeline() {
         let viewModel = TodayViewModel(store: makeStore(), appState: AppState(), now: TestDates.friday)
         let sections = viewModel.timelineSections
 
+        XCTAssertEqual(viewModel.focusItems.map(\.title), ["ゴミ出し", "牛乳を買う", "電気代を払う"])
         XCTAssertEqual(sections.map(\.slot), [
-            .now,
             .time(TestDates.make(2026, 10, 2, 10, 30)),
-            .soft(.onTheWayHome),
             .time(TestDates.make(2026, 10, 2, 20, 0))
         ])
-        XCTAssertEqual(sections.map { $0.items.map(\.title) }, [["ゴミ出し"], ["歯医者"], ["牛乳を買う"], ["外食"]])
-        XCTAssertEqual(Set(viewModel.extraItems.map(\.title)), ["電気代を払う", "筋トレ", "クリーニング受取"])
-        XCTAssertEqual(viewModel.restToggleTitle, "あと3件")
+        XCTAssertEqual(sections.map { $0.items.map(\.title) }, [["歯医者"], ["外食"]])
+        XCTAssertEqual(Set(viewModel.extraItems.map(\.title)), ["筋トレ", "クリーニング受取"])
+        XCTAssertEqual(viewModel.restToggleTitle, "あと2件")
+        XCTAssertTrue(viewModel.focusDetail(for: viewModel.focusItems[1])?.contains("帰宅時") == true)
     }
 
-    func testFocusNumbersStayWhenCompleted() throws {
-        let viewModel = TodayViewModel(store: makeStore(), appState: AppState(), now: TestDates.friday)
-        let trash = try XCTUnwrap(viewModel.timelineSections.first?.items.first)
-        XCTAssertEqual(viewModel.focusNumber(for: trash), "01")
-        viewModel.toggle(trash)
-        XCTAssertEqual(viewModel.focusNumber(for: trash), "01")
-    }
-
-    func testSoftTimeOverridesDefaultSlot() {
+    func testSoftTimeStaysVisibleInTheTimeline() {
         let item = LifeItem(title: "シーツを洗う", kind: .chore, ownership: .personal,
                             date: TestDates.friday, softTime: .thisWeek)
-        XCTAssertEqual(LivingTimelineBuilder.slot(forFocus: item), .soft(.thisWeek))
+        let timeline = LivingTimelineBuilder.build(items: [item], now: TestDates.friday)
+        XCTAssertEqual(timeline.sections.map(\.slot), [.soft(.thisWeek)])
+        XCTAssertTrue(timeline.extra.isEmpty)
     }
 
-    func testSoftSlotsNeverComeBeforeNow() {
-        let night = TestDates.make(2026, 10, 2, 20, 30)
-        let chore = LifeItem(title: "ゴミ出し", kind: .chore, ownership: .personal, date: night)
-        let shopping = LifeItem(title: "牛乳を買う", kind: .shopping, ownership: .personal, date: night)
-        let timeline = LivingTimelineBuilder.build(focus: [shopping, chore], rest: [], now: night)
-        XCTAssertEqual(timeline.sections.map(\.slot), [.now, .soft(.onTheWayHome)])
+    func testSoftSlotsNeverComeBeforeAnEarlierTime() {
+        let now = TestDates.make(2026, 10, 2, 20, 30)
+        let event = LifeItem(title: "迎え", kind: .event, ownership: .personal,
+                             date: TestDates.make(2026, 10, 2, 20, 0), hasTime: true)
+        let shopping = LifeItem(title: "牛乳を買う", kind: .shopping, ownership: .personal,
+                                date: now, softTime: .onTheWayHome)
+        let timeline = LivingTimelineBuilder.build(items: [shopping, event], now: now)
+        XCTAssertEqual(timeline.sections.map(\.slot), [.time(event.date), .soft(.onTheWayHome)])
     }
 }
 

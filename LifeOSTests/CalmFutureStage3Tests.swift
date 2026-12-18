@@ -182,9 +182,16 @@ final class LifeSuggestionTests: XCTestCase {
 
     /// 「自分」だけなら4件で多くない。余力が少なければ提案する
     func testLowEnergyLowersThreshold() throws {
+        let store = LifeStore.empty(now: TestDates.friday)
+        let personalItems = MockData.items(now: TestDates.friday).filter { $0.ownership == .personal }
+        store.add(personalItems.map { item in
+            var item = item
+            if item.title == "筋トレ" { item.softTime = .ifYouHaveTime }
+            return item
+        })
         let state = AppState()
         state.scope = .mine
-        let viewModel = TodayViewModel(store: makeStore(), appState: state, now: TestDates.friday)
+        let viewModel = TodayViewModel(store: store, appState: state, now: TestDates.friday)
         XCTAssertNil(viewModel.suggestion)
 
         viewModel.selectEnergy(.low)

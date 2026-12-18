@@ -512,7 +512,7 @@ final class Build19CalendarColorDisplayTests: XCTestCase {
         XCTAssertTrue(view.contains("let markers = viewModel.dayMarkers(on: date)"))
         XCTAssertTrue(view.contains(".fill(marker.tint)"))
         let todayView = codeOnly(try build19Source("LifeOS/Features/Today/TodayView.swift"))
-        XCTAssertTrue(todayView.contains("detail: viewModel.registrantDetail(viewModel.timelineDetail(for: item), for: item),"))
+        XCTAssertTrue(todayView.contains("taskRow(item, detail: viewModel.registrantDetail(viewModel.timelineDetail(for: item), for: item))"))
         XCTAssertTrue(todayView.contains("tint: item.eventColor?.tint ?? viewModel.registrant(for: item)?.tint ?? item.kind.tint,"))
     }
 

@@ -139,13 +139,16 @@ final class Build33MonthlyShiftEntryTests: XCTestCase {
         XCTAssertEqual(server.count, 3)
     }
 
-    func testBuildNumberIs33() throws {
+    func testBuildNumberIsUniformAndAtLeast33() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let project = try String(contentsOf: root.appendingPathComponent("LifeOS.xcodeproj/project.pbxproj"), encoding: .utf8)
         let versions = project.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("CURRENT_PROJECT_VERSION = ") }
-        XCTAssertEqual(versions, Array(repeating: "CURRENT_PROJECT_VERSION = 33;", count: 4))
+        XCTAssertEqual(versions.count, 4)
+        XCTAssertEqual(Set(versions).count, 1)
+        let version = versions.first?.split(separator: " ").last?.dropLast()
+        XCTAssertGreaterThanOrEqual(Int(version ?? "") ?? 0, 33)
     }
 
     private func mixedDraft() -> MonthlyShiftDraft {
