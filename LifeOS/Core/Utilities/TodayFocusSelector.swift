@@ -1,39 +1,37 @@
 import Foundation
 
-/// 「今日これだけ」の選び方（Mock の固定ロジック）。
-/// TODO: 将来は期限・時刻・担当・優先度・暮らしメモリー・ユーザーの余力を使って選ぶ。
+/// 今日の、自分が取りかかれるやることを最大3件選ぶ。
 enum TodayFocusSelector {
     static let maxCount = 3
 
-    /// 今日の項目（習慣を除く）から、目立たせる最大3件と残りに分ける。
-    /// 完了しても入れ替えない（3つ全部終わったことが分かるようにするため）。
+    /// 時刻のあるものが先。同じ条件なら生活上の区分と日付で並べる。
+    /// 完了した項目も同じ候補に残すので、完了操作だけで別の項目に入れ替わらない。
     static func split(_ items: [LifeItem]) -> (focus: [LifeItem], rest: [LifeItem]) {
         let candidates = items.filter { !$0.isHabit }
-        let sorted = candidates.sorted { lhs, rhs in
-            let left = sortKey(lhs)
-            let right = sortKey(rhs)
-            if left.partner != right.partner { return !left.partner }
-            if left.kind != right.kind { return left.kind < right.kind }
-            return lhs.displayDate < rhs.displayDate
+        let focus = candidates.filter {
+            $0.isTask && $0.assignee != .partner && $0.softTime != .ifYouHaveTime
         }
-        return (Array(sorted.prefix(maxCount)), Array(sorted.dropFirst(maxCount)))
+        .sorted { lhs, rhs in
+            if lhs.showsTime != rhs.showsTime { return lhs.showsTime }
+            if lhs.showsTime, lhs.displayDate != rhs.displayDate { return lhs.displayDate < rhs.displayDate }
+            let left = kindRank(lhs.kind)
+            let right = kindRank(rhs.kind)
+            if left != right { return left < right }
+            if lhs.displayDate != rhs.displayDate { return lhs.displayDate < rhs.displayDate }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        .prefix(maxCount)
+        let focusedIDs = Set(focus.map(\.id))
+        return (Array(focus), candidates.filter { !focusedIDs.contains($0.id) })
     }
 
-    /// 並び順の決め方：
-    /// 1. パートナー担当のものは後ろ
-    /// 2. 家事 → 昼までの予定 → 買い物 → 夕方以降の予定 → 支払予定 → ToDo
-    private static func sortKey(_ item: LifeItem) -> (partner: Bool, kind: Double) {
-        let kindRank: Double
-        switch item.kind {
-        case .chore: kindRank = 0
-        case .event:
-            let hour = LifeCalendar.calendar.component(.hour, from: item.displayDate)
-            kindRank = hour < 18 ? 1 : 2.5
-        case .shopping: kindRank = 2
-        case .payment: kindRank = 3
-        case .todo: kindRank = 4
-        case .habit: kindRank = 5
+    private static func kindRank(_ kind: LifeItemKind) -> Int {
+        switch kind {
+        case .chore: return 0
+        case .shopping: return 1
+        case .payment: return 2
+        case .todo: return 3
+        case .event, .habit: return 4
         }
-        return (item.assignee == .partner, kindRank)
     }
 }
