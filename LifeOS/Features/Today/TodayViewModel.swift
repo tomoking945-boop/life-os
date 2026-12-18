@@ -56,7 +56,7 @@ final class TodayViewModel {
         if let next = nextEvent, let duration = LifeFormatters.duration(from: now, to: next.displayDate) {
             return "\(timeText(for: next))の\(next.title)まで\(duration)"
         }
-        if timelineSections.isEmpty {
+        if hasNoSchedule {
             return "今日は少し余白があります"
         }
         return subtitle
@@ -110,7 +110,11 @@ final class TodayViewModel {
         isShowingInvite = true
     }
 
-    // MARK: - 今日これだけ
+    // MARK: - 今日の勤務予定と今日これだけ
+
+    var todayShifts: [LifeItem] {
+        todaysItems.filter { $0.scheduleLabel != nil }
+    }
 
     private var focusSplit: (focus: [LifeItem], rest: [LifeItem]) {
         TodayFocusSelector.split(todaysItems)
@@ -122,26 +126,19 @@ final class TodayViewModel {
         return focus.filter { !$0.isCompleted } + focus.filter(\.isCompleted)
     }
 
-    /// 01 / 02 / 03（今日これだけの番号）
-    func focusNumber(_ index: Int) -> String {
-        String(format: "%02d", index + 1)
+    func focusDetail(for item: LifeItem) -> String? {
+        let timing = item.showsTime ? nil : (item.softTime ?? (item.kind == .shopping ? .onTheWayHome : nil))
+        let parts = [timing?.label, detailText(for: item)].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "・")
     }
 
-    /// タイムライン上の番号（今日これだけ の項目だけ。完了しても番号は変えない）
-    func focusNumber(for item: LifeItem) -> String? {
-        guard let index = focusSplit.focus.firstIndex(where: { $0.id == item.id }) else { return nil }
-        return focusNumber(index)
-    }
-
-    /// 折りたたむ残り
+    /// 勤務予定も含む、優先欄以外の今日の項目。
     var restItems: [LifeItem] { focusSplit.rest }
 
-    // MARK: - Living Timeline（Calm Future）
+    // MARK: - 今日の流れ
 
-    /// 今日これだけ・NEXT・このあと をひとつにしたタイムライン
     private var timeline: LivingTimelineBuilder.Timeline {
-        let split = focusSplit
-        return LivingTimelineBuilder.build(focus: split.focus, rest: split.rest, now: now)
+        LivingTimelineBuilder.build(items: restItems.filter { $0.scheduleLabel == nil }, now: now)
     }
 
     var timelineSections: [TimelineSection] { timeline.sections }
@@ -156,11 +153,6 @@ final class TodayViewModel {
     /// 区間の点の色に使う種類（最初の項目の種類）
     func markerKind(for section: TimelineSection) -> LifeItemKind {
         section.items.first?.kind ?? .todo
-    }
-
-    /// 「いま」の区間か
-    func isCurrent(_ section: TimelineSection) -> Bool {
-        section.slot == .now
     }
 
     func isTime(_ section: TimelineSection) -> Bool {
@@ -589,8 +581,10 @@ final class TodayViewModel {
 
     var inboxSummary: String { "未整理 \(inboxCount)件・今日の整理は30秒" }
 
+    var hasRemainingTimeline: Bool { !timelineSections.isEmpty || !extraItems.isEmpty }
+
     var hasNoSchedule: Bool {
-        timelineSections.isEmpty && extraItems.isEmpty
+        todayShifts.isEmpty && focusItems.isEmpty && !hasRemainingTimeline
     }
 
     // MARK: - MONEY（Build 24：「お金」の画面と同じ数え方。docs/BUILD_24_MONTHLY_BUDGET_AND_CATEGORY_SUMMARY.md）
