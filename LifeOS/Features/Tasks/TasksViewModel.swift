@@ -148,6 +148,12 @@ final class TasksViewModel {
         completion == .completed ? "完了した項目はありません" : "やることはありません"
     }
 
+    /// 「今日」に予定されたタスクの進み具合。昨日までの未完了は一覧に残す。
+    var todayProgress: DailyTaskProgress {
+        let due = store.taskItems(dueOn: now, scope: appState.effectiveScope)
+        return DailyTaskProgress(due.filter { LifeCalendar.isSameDay($0.displayDate, now) })
+    }
+
     // MARK: - あとで
 
     /// 「あとで」シートの対象
@@ -167,7 +173,14 @@ final class TasksViewModel {
         if !LifeCalendar.isSameDay(self.now, now) { self.now = now }
     }
 
-    func toggle(_ item: LifeItem) {
+    @discardableResult
+    func toggle(_ item: LifeItem) -> Bool {
+        guard segment == .today else {
+            store.toggleCompletion(of: item.id)
+            return false
+        }
+        let previous = todayProgress
         store.toggleCompletion(of: item.id)
+        return todayProgress.reachedCompletion(from: previous) && appState.claimDailyTaskCelebration(on: now)
     }
 }
