@@ -14,6 +14,7 @@ enum TodayRoute: Hashable {
 /// 同じ角丸カードを並べず、余白・細い線・背景面の切り替え・横スクロール・大きな数字で区切る。
 struct TodayView: View {
     @State private var viewModel: TodayViewModel
+    @State private var celebrationCount = 0
     @Environment(AppState.self) private var appState
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -110,6 +111,7 @@ struct TodayView: View {
         .lifeFeedbackBanner($viewModel.feedback) {
             viewModel.performUndo()
         }
+        .sensoryFeedback(.success, trigger: celebrationCount)
         .toolbar(.hidden, for: .navigationBar)
         .quickAddAccessory()
         .navigationDestination(for: TodayRoute.self) { route in
@@ -276,8 +278,16 @@ struct TodayView: View {
                 .font(LifeTypography.editorialHeadline)
                 .foregroundStyle(LifeColors.text)
                 .accessibilityAddTraits(.isHeader)
+            LifeTaskProgressSummary(
+                progress: viewModel.focusProgress,
+                label: "今日これだけ",
+                completedTitle: viewModel.focusCompletedMessage,
+                celebrationCount: celebrationCount
+            )
             LifeRuledList(viewModel.focusItems, showsEdges: false) { item in
-                taskRow(item, detail: viewModel.focusDetail(for: item))
+                taskRow(item, detail: viewModel.focusDetail(for: item)) {
+                    if viewModel.toggleFocusItem(item) { celebrationCount += 1 }
+                }
             }
         }
         .padding(LifeSpacing.md)
@@ -356,7 +366,7 @@ struct TodayView: View {
         }
     }
 
-    private func taskRow(_ item: LifeItem, detail: String?) -> some View {
+    private func taskRow(_ item: LifeItem, detail: String?, onToggle: (() -> Void)? = nil) -> some View {
         LifeTaskRow(
             title: item.title,
             detail: detail,
@@ -365,7 +375,9 @@ struct TodayView: View {
             isShared: viewModel.isShared(item),
             onLater: { viewModel.startPostponing(item) }
         ) {
-            animate { viewModel.toggle(item) }
+            animate {
+                if let onToggle { onToggle() } else { viewModel.toggle(item) }
+            }
         }
     }
 
