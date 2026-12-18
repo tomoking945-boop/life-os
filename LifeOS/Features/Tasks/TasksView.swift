@@ -4,6 +4,7 @@ import SwiftUI
 struct TasksView: View {
     @State private var viewModel: TasksViewModel
     @State private var shoppingViewModel: ShoppingViewModel
+    @State private var celebrationCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -22,6 +23,24 @@ struct TasksView: View {
                 // すべて / 自分 / 共有（2026-10-28。今日画面と同じ切り替え）
                 if viewModel.showsScopeFilter {
                     LifeSegmentControl(ScopeFilter.allCases, selection: $viewModel.scope) { $0.title }
+                }
+
+                let progress = viewModel.todayProgress
+                if viewModel.segment == .today && progress.total > 0 {
+                    VStack(alignment: .leading, spacing: LifeSpacing.xs) {
+                        Text("今日の分")
+                            .font(LifeTypography.callout)
+                            .foregroundStyle(LifeColors.text)
+                            .accessibilityAddTraits(.isHeader)
+                        LifeTaskProgressSummary(
+                            progress: progress,
+                            label: "今日の分",
+                            completedTitle: "今日のやること、完了。おつかれさまでした。",
+                            celebrationCount: celebrationCount
+                        )
+                    }
+                    .padding(LifeSpacing.md)
+                    .lifeSurface(.sunken, cornerRadius: LifeRadius.band)
                 }
 
                 if viewModel.segment == .shopping {
@@ -53,7 +72,7 @@ struct TasksView: View {
                                 onLater: { viewModel.startPostponing(item) }
                             ) {
                                 withLifeAnimation(reduceMotion: reduceMotion) {
-                                    viewModel.toggle(item)
+                                    if viewModel.toggle(item) { celebrationCount += 1 }
                                 }
                             }
                             .padding(.vertical, LifeSpacing.xxs)
@@ -74,6 +93,7 @@ struct TasksView: View {
             .padding(.vertical, LifeSpacing.screenVertical)
         }
         .lifeScreenBackground()
+        .sensoryFeedback(.success, trigger: celebrationCount)
         .toolbar(.hidden, for: .navigationBar)
         .quickAddAccessory()
         // 共有の通知をタップして開いたとき（2026-10-28 Build 8）
@@ -87,6 +107,9 @@ struct TasksView: View {
             guard phase == .active else { return }
             viewModel.refreshNow()
             shoppingViewModel.refreshNow()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            viewModel.refreshNow()
         }
         .onChange(of: viewModel.requestedSegment) { viewModel.applyRequestedSegment() }
         .sheet(item: $viewModel.editingItem) { item in
