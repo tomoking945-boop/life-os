@@ -101,13 +101,17 @@ final class Build34TodayShiftsAndPrioritiesTests: XCTestCase {
         XCTAssertEqual(today.focusItems, [original])
     }
 
-    func testBuildNumberIs34() throws {
+    func testBuildNumberIsAtLeast34() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let project = try String(contentsOf: root.appendingPathComponent("LifeOS.xcodeproj/project.pbxproj"), encoding: .utf8)
-        let versions = project.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("CURRENT_PROJECT_VERSION = ") }
-        XCTAssertEqual(versions, Array(repeating: "CURRENT_PROJECT_VERSION = 34;", count: 4))
+        let values = project.components(separatedBy: .newlines).compactMap { line -> Int? in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("CURRENT_PROJECT_VERSION = ") else { return nil }
+            return Int(trimmed.dropFirst("CURRENT_PROJECT_VERSION = ".count).dropLast())
+        }
+        XCTAssertEqual(values.count, 4)
+        XCTAssertEqual(Set(values).count, 1)
+        XCTAssertGreaterThanOrEqual(values.min() ?? 0, 34)
     }
 
     private func task(_ title: String, kind: LifeItemKind = .todo, hour: Int? = nil, assignee: Assignee = .me) -> LifeItem {
