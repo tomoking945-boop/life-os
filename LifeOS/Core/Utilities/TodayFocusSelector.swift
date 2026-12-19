@@ -4,6 +4,10 @@ import Foundation
 enum TodayFocusSelector {
     static let maxCount = 3
 
+    static func shifts(in items: [LifeItem]) -> [LifeItem] {
+        items.filter { $0.scheduleLabel != nil }
+    }
+
     /// 時刻のあるものが先。同じ条件なら生活上の区分と日付で並べる。
     /// 完了した項目も同じ候補に残すので、完了操作だけで別の項目に入れ替わらない。
     static func split(_ items: [LifeItem]) -> (focus: [LifeItem], rest: [LifeItem]) {

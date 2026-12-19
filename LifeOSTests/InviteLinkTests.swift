@@ -392,10 +392,16 @@ final class InviteLinkConfigurationTests: XCTestCase {
             "com.apple.developer.applesignin",
             "com.apple.developer.devicecheck.appattest-environment",
             "com.apple.developer.associated-domains",
+            "com.apple.security.application-groups",
             // 2026-10-28（Build 8）：共有の通知（Push Notifications）。docs/SHARED_PUSH_NOTIFICATIONS.md
             "aps-environment",
         ])
         XCTAssertEqual(entitlements["aps-environment"] as? String, "development", "TestFlight 用の書き出しで Xcode が production にする")
+        let widgetEntitlements = try plist("TodayWidget/TodayWidget.entitlements")
+        let groups = [TodayWidgetHandoff.group]
+        XCTAssertEqual(entitlements["com.apple.security.application-groups"] as? [String], groups)
+        XCTAssertEqual(widgetEntitlements["com.apple.security.application-groups"] as? [String], groups)
+        XCTAssertEqual(Set(widgetEntitlements.keys), ["com.apple.security.application-groups"])
     }
 
     /// Debug・Release とも同じ entitlements と Info.plist を使う。テストのターゲットには付けない
@@ -404,7 +410,7 @@ final class InviteLinkConfigurationTests: XCTestCase {
     func testDebugAndReleaseUseSameEntitlements() throws {
         let project = try read("LifeOS.xcodeproj/project.pbxproj")
         let configurations = InviteLinkProjectSettings.buildConfigurations(in: project)
-        XCTAssertEqual(configurations.count, 6, "プロジェクト・アプリ・テストの Debug と Release")
+        XCTAssertEqual(configurations.count, 8, "プロジェクト・アプリ・テスト・ウィジェットの Debug と Release")
 
         let app = configurations.filter { $0.settings["PRODUCT_BUNDLE_IDENTIFIER"] == "com.tomoking945boop.lifeos" }
         let tests = configurations.filter { $0.settings["PRODUCT_BUNDLE_IDENTIFIER"] == "com.tomoking945boop.lifeos.tests" }
@@ -412,6 +418,8 @@ final class InviteLinkConfigurationTests: XCTestCase {
         XCTAssertEqual(Set(app.map(\.name)), ["Debug", "Release"])
         XCTAssertEqual(Set(tests.map(\.name)), ["Debug", "Release"])
         XCTAssertEqual(Set(projectLevel.map(\.name)), ["Debug", "Release"])
+        let widgets = configurations.filter { $0.settings["PRODUCT_BUNDLE_IDENTIFIER"] == "com.tomoking945boop.lifeos.today-widget" }
+        XCTAssertEqual(Set(widgets.map(\.name)), ["Debug", "Release"])
 
         // アプリ：Debug・Release とも同じ entitlements・Info.plist（URL Scheme）
         for configuration in app {

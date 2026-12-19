@@ -111,7 +111,7 @@ final class TodayViewModel {
     // MARK: - 今日の勤務予定と今日これだけ
 
     var todayShifts: [LifeItem] {
-        todaysItems.filter { $0.scheduleLabel != nil }
+        TodayFocusSelector.shifts(in: todaysItems)
     }
 
     private var focusSplit: (focus: [LifeItem], rest: [LifeItem]) {

@@ -52,6 +52,7 @@ struct LifeOSApp: App {
 /// - テーマ：Premium で選んだテーマ（Free は Forest）。変わったときは画面を描き直して新しい色にする
 ///   （色はその場で決まるしくみのため、描き直しで全画面が新しいテーマになる。開いていた画面は最初の画面に戻る）
 struct LifeThemedRoot: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(AppState.self) private var appState
     @Environment(LifeStore.self) private var store
     @Environment(InviteLinkCoordinator.self) private var inviteLinks
@@ -68,9 +69,18 @@ struct LifeThemedRoot: View {
         }
         .id(theme)
         .preferredColorScheme(appState.appearanceMode.colorScheme)
+        .onChange(of: appState.hasCompletedOnboarding, initial: true) { publishTodayWidget() }
+        .onChange(of: store.items) { publishTodayWidget() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { publishTodayWidget() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            publishTodayWidget()
+        }
         // 招待リンク（Universal Links。2026-10-21）：アプリが終了・バックグラウンド・起動中のどれでも、ここに届く。
         // 同じリンクが両方から届いても、確認画面は1つだけ（InviteLinkCoordinator が重複を見分ける）
         .onOpenURL { url in
+            if appState.openTodayFromWidget(url) { return }
             _ = inviteLinks.receive(url, allowsNotice: appState.hasCompletedOnboarding)
         }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
@@ -92,6 +102,10 @@ struct LifeThemedRoot: View {
         } message: {
             Text("リンクが正しくありません。招待した人に、もう一度送ってもらってください。")
         }
+    }
+
+    private func publishTodayWidget() {
+        store.publishTodayWidget(isOnboarded: appState.hasCompletedOnboarding)
     }
 
     /// 色が参照するテーマを切り替える（描き直す前に反映する）

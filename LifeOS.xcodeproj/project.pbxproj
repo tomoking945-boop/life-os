@@ -13,11 +13,34 @@
 		A1B2C3D4E5F6000000000038 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000037 /* FirebaseAppCheck */; };
 		A1B2C3D4E5F600000000003A /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6000000000039 /* FirebaseFunctions */; };
 		A1B2C3D4E5F600000000003C /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F600000000003B /* FirebaseMessaging */; };
+		B38000000000000000000001 /* TodayWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B38000000000000000000002 /* TodayWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B38000000000000000000003 /* TodayWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38000000000000000000004 /* TodayWidgetSnapshot.swift */; };
+		B38000000000000000000005 /* TodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38000000000000000000006 /* TodayWidget.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B38000000000000000000007 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B38000000000000000000001 /* TodayWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A1B2C3D4E5F6000000000001 /* LifeOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LifeOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F6000000000010 /* LifeOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LifeOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B38000000000000000000002 /* TodayWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TodayWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B38000000000000000000004 /* TodayWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TodayWidgetSnapshot.swift; path = LifeOS/Core/Widgets/TodayWidgetSnapshot.swift; sourceTree = SOURCE_ROOT; };
+		B38000000000000000000006 /* TodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidget.swift; sourceTree = "<group>"; };
+		B38000000000000000000008 /* TodayWidget.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = TodayWidget.xcconfig; sourceTree = "<group>"; };
+		B38000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B38000000000000000000010 /* TodayWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TodayWidget.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXContainerItemProxy section */
@@ -27,6 +50,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = A1B2C3D4E5F6000000000006;
 			remoteInfo = LifeOS;
+		};
+		B38000000000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F6000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B38000000000000000000012;
+			remoteInfo = TodayWidget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -73,6 +103,7 @@
 				A1B2C3D4E5F6000000000002 /* LifeOS */,
 				A1B2C3D4E5F6000000000011 /* LifeOSTests */,
 				A1B2C3D4E5F6000000000005 /* Products */,
+				B38000000000000000000013 /* TodayWidget */,
 			);
 			sourceTree = "<group>";
 		};
@@ -81,8 +112,21 @@
 			children = (
 				A1B2C3D4E5F6000000000001 /* LifeOS.app */,
 				A1B2C3D4E5F6000000000010 /* LifeOSTests.xctest */,
+				B38000000000000000000002 /* TodayWidget.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		B38000000000000000000013 /* TodayWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B38000000000000000000006 /* TodayWidget.swift */,
+				B38000000000000000000004 /* TodayWidgetSnapshot.swift */,
+				B38000000000000000000008 /* TodayWidget.xcconfig */,
+				B38000000000000000000009 /* Info.plist */,
+				B38000000000000000000010 /* TodayWidget.entitlements */,
+			);
+			path = TodayWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -95,10 +139,12 @@
 				A1B2C3D4E5F6000000000007 /* Sources */,
 				A1B2C3D4E5F6000000000003 /* Frameworks */,
 				A1B2C3D4E5F6000000000008 /* Resources */,
+				B38000000000000000000007 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B38000000000000000000014 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A1B2C3D4E5F6000000000002 /* LifeOS */,
@@ -139,6 +185,23 @@
 			productReference = A1B2C3D4E5F6000000000010 /* LifeOSTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		B38000000000000000000012 /* TodayWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B38000000000000000000015 /* Build configuration list for PBXNativeTarget "TodayWidget" */;
+			buildPhases = (
+				B38000000000000000000016 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TodayWidget;
+			packageProductDependencies = (
+			);
+			productName = TodayWidget;
+			productReference = B38000000000000000000002 /* TodayWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -178,6 +241,7 @@
 			targets = (
 				A1B2C3D4E5F6000000000006 /* LifeOS */,
 				A1B2C3D4E5F6000000000015 /* LifeOSTests */,
+				B38000000000000000000012 /* TodayWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -214,6 +278,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B38000000000000000000016 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B38000000000000000000005 /* TodayWidget.swift in Sources */,
+				B38000000000000000000003 /* TodayWidgetSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -221,6 +294,11 @@
 			isa = PBXTargetDependency;
 			target = A1B2C3D4E5F6000000000006 /* LifeOS */;
 			targetProxy = A1B2C3D4E5F6000000000019 /* PBXContainerItemProxy */;
+		};
+		B38000000000000000000014 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B38000000000000000000012 /* TodayWidget */;
+			targetProxy = B38000000000000000000011 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -348,7 +426,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 37;
+				CURRENT_PROJECT_VERSION = 38;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "LifeOS-Info.plist";
@@ -381,7 +459,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 37;
+				CURRENT_PROJECT_VERSION = 38;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "LifeOS-Info.plist";
@@ -413,7 +491,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 37;
+				CURRENT_PROJECT_VERSION = 38;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
@@ -432,7 +510,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 37;
+				CURRENT_PROJECT_VERSION = 38;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
@@ -443,6 +521,22 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LifeOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LifeOS";
+			};
+			name = Release;
+		};
+		B38000000000000000000017 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B38000000000000000000008 /* TodayWidget.xcconfig */;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.tomoking945boop.lifeos.today-widget;
+			};
+			name = Debug;
+		};
+		B38000000000000000000018 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B38000000000000000000008 /* TodayWidget.xcconfig */;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.tomoking945boop.lifeos.today-widget;
 			};
 			name = Release;
 		};
@@ -472,6 +566,15 @@
 			buildConfigurations = (
 				A1B2C3D4E5F6000000000017 /* Debug */,
 				A1B2C3D4E5F6000000000018 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B38000000000000000000015 /* Build configuration list for PBXNativeTarget "TodayWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B38000000000000000000017 /* Debug */,
+				B38000000000000000000018 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

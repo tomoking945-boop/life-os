@@ -34,6 +34,14 @@ enum AppTab: Hashable, CaseIterable {
 @Observable
 final class AppState {
     var selectedTab: AppTab = .today
+
+    @discardableResult
+    func openTodayFromWidget(_ url: URL) -> Bool {
+        guard url == TodayWidgetHandoff.todayURL else { return false }
+        isQuickAddPresented = false
+        selectedTab = .today
+        return true
+    }
     /// 共有の通知をタップしたとき、「やること」で開く切り替え（2026-10-28 Build 8）。保存しない。画面が受け取ったら nil に戻す
     var pendingTasksSegment: TaskSegment?
     /// 今日・カレンダーで共通の「すべて / 自分 / 共有」フィルター

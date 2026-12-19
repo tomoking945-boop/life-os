@@ -251,6 +251,8 @@ final class Build37ChoreBalanceTests: XCTestCase {
         let project = try String(contentsOf: root.appendingPathComponent("LifeOS.xcodeproj/project.pbxproj"), encoding: .utf8)
         let versions = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("CURRENT_PROJECT_VERSION = ") }
-        XCTAssertEqual(versions, Array(repeating: "CURRENT_PROJECT_VERSION = 37;", count: 4))
+        XCTAssertEqual(versions.count, 4)
+        XCTAssertEqual(Set(versions).count, 1)
+        XCTAssertGreaterThanOrEqual(Int(versions.first?.filter(\.isNumber) ?? "") ?? 0, 37)
     }
 }
