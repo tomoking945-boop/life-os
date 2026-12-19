@@ -26,12 +26,13 @@ private func freshInvite() -> InviteLink {
 final class HouseholdSettingsModelTests: XCTestCase {
     /// いま同期できるのは 予定・ToDo・買い物・家計簿（2026-11-01 Build 13 で家計簿、Build 14 で予定を追加）。ほかは「今後対応」
     func testSyncSupportedKinds() {
-        XCTAssertEqual(SharedSpaceKind.syncSupported, [.event, .todo, .shopping, .money])
-        XCTAssertEqual(SharedSpaceKind.comingSoon, [.chore, .warranty, .list])
+        XCTAssertEqual(SharedSpaceKind.syncSupported, [.event, .todo, .chore, .shopping, .money])
+        XCTAssertEqual(SharedSpaceKind.comingSoon, [.warranty, .list])
         XCTAssertTrue(SharedSpaceKind.event.isSyncSupported)
         XCTAssertTrue(SharedSpaceKind.todo.isSyncSupported)
         XCTAssertTrue(SharedSpaceKind.money.isSyncSupported)
-        for kind in [SharedSpaceKind.chore, .warranty, .list] {
+        XCTAssertTrue(SharedSpaceKind.chore.isSyncSupported)
+        for kind in [SharedSpaceKind.warranty, .list] {
             XCTAssertFalse(kind.isSyncSupported, kind.rawValue)
         }
         XCTAssertEqual(SharedSpaceKind.defaultSelection, [.todo, .shopping], "家計簿・予定ははじめはオフ")
@@ -73,15 +74,15 @@ final class HouseholdSettingsModelTests: XCTestCase {
     /// Build 14：予定も同期できる種類になったため、「今後対応」の見本は家事・保証書にした
     func testKindsAfterSettingKeepComingSoon() {
         let mixed = HouseholdSummary(name: "わが家", sharedKinds: [.todo, .chore, .shopping, .warranty], isOwner: false, members: partner.members)
-        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: [.todo]), [.todo, .chore, .warranty])
-        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: []), [.chore, .warranty], "家事・保証書は消さない")
-        XCTAssertEqual(mixed.comingSoonKinds, [.chore, .warranty])
+        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: [.todo]), [.todo, .warranty])
+        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: []), [.warranty], "保証書は消さない")
+        XCTAssertEqual(mixed.comingSoonKinds, [.warranty])
         // 「今後対応」の種類は、ここから足せない
-        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: [.todo, .list]), [.todo, .chore, .warranty])
+        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: [.todo, .list]), [.todo, .warranty])
         // 家計簿はオン・オフできる
-        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: [.todo, .money]), [.todo, .chore, .money, .warranty])
+        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: [.todo, .money]), [.todo, .money, .warranty])
         // 予定（Build 14）もオン・オフできる
-        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: [.event, .todo]), [.event, .todo, .chore, .warranty])
+        XCTAssertEqual(mixed.sharedKinds(afterSettingSyncKinds: [.event, .todo]), [.event, .todo, .warranty])
         let withEvent = HouseholdSummary(name: "わが家", sharedKinds: [.event, .todo, .list], isOwner: false, members: partner.members)
         XCTAssertEqual(withEvent.sharedKinds(afterSettingSyncKinds: [.todo]), [.todo, .list], "予定をオフにできる。リストは残る")
         let withMoney = HouseholdSummary(name: "わが家", sharedKinds: [.todo, .money, .list], isOwner: false, members: partner.members)
@@ -95,7 +96,7 @@ final class HouseholdSettingsModelTests: XCTestCase {
         let todoOnly = HouseholdSummary(name: "わが家", sharedKinds: [.todo, .chore], isOwner: true, members: soleOwner.members)
         XCTAssertTrue(todoOnly.allowsSharing(.todo))
         XCTAssertFalse(todoOnly.allowsSharing(.shopping), "オフの種類")
-        XCTAssertFalse(todoOnly.allowsSharing(.chore), "今後対応の種類")
+        XCTAssertTrue(todoOnly.allowsSharing(.chore), "家事がオン")
         XCTAssertFalse(todoOnly.allowsSharing(.event), "予定がオフ")
         // Build 14：予定がオンなら選べる
         let withEvent = HouseholdSummary(name: "わが家", sharedKinds: [.event, .todo], isOwner: true, members: soleOwner.members)

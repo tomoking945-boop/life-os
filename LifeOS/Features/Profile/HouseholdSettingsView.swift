@@ -106,6 +106,7 @@ struct HouseholdSettingsView: View {
                 }
             }
             SettingsNote(text: "オンにすると、その種類を作るときに「わが家で共有」を選べるようになります。オフにしても、すでに共有した項目・支出は消えず、変更・削除もできます。今ある個人のデータが勝手に共有されることもありません。")
+            SettingsNote(text: "家事は名前・開始日・繰り返し・担当と完了状態を共有します。交代制は開始日から順番に切り替わります。")
             SettingsNote(text: "予定で共有するのは、カレンダーの「予定を追加」で「わが家で共有」を選んだ予定（タイトル・日付・終日／時刻）だけです。メモ・場所・ほかのカレンダーの予定は共有しません。")
             SettingsNote(text: "家計簿で共有するのは、「わが家で共有」を選んだ支出の明細（タイトル・金額・カテゴリー・日付）だけです。月の予算・レシート・メモは共有しません。")
             VStack(alignment: .leading, spacing: 0) {
@@ -114,7 +115,7 @@ struct HouseholdSettingsView: View {
                 }
             }
             .lifeSurface(.sunken, cornerRadius: LifeRadius.band)
-            SettingsNote(text: "家事・保証書・リスト・メモの共有は、今後のアップデートで対応します。いまは共有されません。")
+            SettingsNote(text: "保証書・リスト・メモの共有は、今後のアップデートで対応します。いまは共有されません。")
         }
 
         pushSection

@@ -148,6 +148,7 @@ struct LifeItem: Identifiable, Hashable, Codable {
     var memoryID: UUID?
     var eventColor: CalendarEventColor?
     var scheduleKind: CalendarScheduleKind?
+    var chorePlan: ChorePlan?
 
     var scheduleLabel: String? {
         guard kind == .event, let scheduleKind, scheduleKind != .regular else { return nil }
@@ -168,7 +169,8 @@ struct LifeItem: Identifiable, Hashable, Codable {
         softTime: SoftTime? = nil,
         memoryID: UUID? = nil,
         eventColor: CalendarEventColor? = nil,
-        scheduleKind: CalendarScheduleKind? = nil
+        scheduleKind: CalendarScheduleKind? = nil,
+        chorePlan: ChorePlan? = nil
     ) {
         self.id = id
         self.title = title
@@ -184,6 +186,7 @@ struct LifeItem: Identifiable, Hashable, Codable {
         self.memoryID = memoryID
         self.eventColor = eventColor
         self.scheduleKind = scheduleKind
+        self.chorePlan = chorePlan
     }
 
     /// 画面に表示する日時（あとで・救済で回した先。無ければ元の日付）

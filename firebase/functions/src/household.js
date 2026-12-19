@@ -23,10 +23,10 @@ const SHARED_SPACE_KINDS = Object.freeze(['event', 'todo', 'chore', 'shopping', 
  * いま実際に同期できる種類。2026-10-28 の第2段階で ToDo・買い物（docs/SHARED_TODO_SHOPPING_FOUNDATION.md）、
  * 2026-11-01（Build 13）で家計簿の支出（money。groups/{groupID}/expenses。docs/BUILD_13_SHARED_HOUSEHOLD_BUDGET_AND_EVENT_DELETE.md）。
  * 2026-11-01（Build 14）で予定（event。ToDo・買い物と同じ groups/{groupID}/items。docs/BUILD_14_SHARED_CALENDAR_AND_DELETE_FIX.md）。
- * ほかの種類は「今後対応」。保存されていても消さないが、アプリから切り替えられるのはこの4つだけ。
+ * Build 36 で家事に対応。設定に未対応の種類は、変更時にも選択をそのまま保つ。
  * money・event をオフにしても、すでにある共有の支出・予定は消さない（ここは種類の一覧を変えるだけ）
  */
-const SYNC_SUPPORTED_KINDS = Object.freeze(['event', 'todo', 'shopping', 'money']);
+const SYNC_SUPPORTED_KINDS = Object.freeze(['event', 'todo', 'chore', 'shopping', 'money']);
 
 /** はじめに選んでおく種類（Build 14 でも ToDo・買い物だけ。予定は自動でオンにしない） */
 const DEFAULT_SHARED_SPACE_KINDS = Object.freeze(['todo', 'shopping']);
@@ -78,19 +78,21 @@ function validateGroupName(value) {
 }
 
 /**
- * 共有する種類の変更（わが家の設定）。アプリが送るのは「同期できる種類（ToDo・買い物・家計簿）のうち、オンにするもの」だけ。
- * - 送られた値は ToDo・買い物・家計簿だけ・重複なし（空でもよい）
- * - すでに保存されている「今後対応」の種類（予定・家計簿など）は、そのまま残す（勝手に消さない）
+ * 共有する種類の変更（わが家の設定）。その版のアプリが対応する種類のうち、オンにするものを送る。
+ * - 予定・ToDo・買い物・家計簿・家事（Build 36 以降）に限り、重複は認めない
+ * - すでに保存されている未対応の種類（保証書など）は、そのまま残す（勝手に消さない）
  * - 変更のあとに1つも残らないときは不可（わが家の共有する種類は1つ以上）
  * @returns {{ok: true, kinds: string[]} | {ok: false, code: string}}
  */
-function planSharedKindsUpdate(existingKinds, requestedSyncKinds) {
+// Build 35 以前は家事のスイッチを送らない。他の設定を変えても従来の選択を保つ。
+function planSharedKindsUpdate(existingKinds, requestedSyncKinds, supportsChores = false) {
+  const supported = supportsChores === true ? SYNC_SUPPORTED_KINDS : SYNC_SUPPORTED_KINDS.filter(kind => kind !== 'chore');
   const invalid = { ok: false, code: HouseholdError.invalidKinds };
   if (!Array.isArray(requestedSyncKinds)) return invalid;
-  if (!requestedSyncKinds.every((kind) => typeof kind === 'string' && SYNC_SUPPORTED_KINDS.includes(kind))) return invalid;
+  if (!requestedSyncKinds.every((kind) => typeof kind === 'string' && supported.includes(kind))) return invalid;
   if (new Set(requestedSyncKinds).size !== requestedSyncKinds.length) return invalid;
   const existing = Array.isArray(existingKinds) ? existingKinds : [];
-  const kept = existing.filter((kind) => SHARED_SPACE_KINDS.includes(kind) && !SYNC_SUPPORTED_KINDS.includes(kind));
+  const kept = existing.filter((kind) => SHARED_SPACE_KINDS.includes(kind) && !supported.includes(kind));
   const kinds = SHARED_SPACE_KINDS.filter((kind) => kept.includes(kind) || requestedSyncKinds.includes(kind));
   if (kinds.length === 0) return invalid;
   return { ok: true, kinds };

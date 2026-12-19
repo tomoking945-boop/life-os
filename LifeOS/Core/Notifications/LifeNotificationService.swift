@@ -155,7 +155,10 @@ enum LifeNotificationPlanner {
             guard let day = calendar.date(byAdding: .day, value: dayOffset, to: today),
                   let fireDate = calendar.date(bySettingHour: taskReminderHour, minute: 0, second: 0, of: day),
                   fireDate > now else { continue }
-            let remaining = items.filter { isTaskReminderTarget($0) && calendar.isDate($0.displayDate, inSameDayAs: day) }
+            let remaining = items.filter { item in
+                let due = item.ownership == .personal ? item.currentChore(at: day, viewerIsOwner: true) : item
+                return isTaskReminderTarget(due) && calendar.isDate(due.displayDate, inSameDayAs: day)
+            }
             guard !remaining.isEmpty else { return [] }
             return [
                 LifeNotificationRequest(

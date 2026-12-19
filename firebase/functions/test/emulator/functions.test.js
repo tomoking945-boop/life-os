@@ -499,6 +499,16 @@ describe('わが家：設定・削除・退出（2026-10-28）', () => {
     assert.equal((await call('updateHousehold', { syncKinds: ['warranty'] }, owner.idToken)).error.details.reason, 'invalid-kinds');
   });
 
+  it('Build 36：家事の設定は旧版の更新で消えず、新版からオフにできる', async () => {
+    const { owner, partner } = await household({ kinds: ['todo'] });
+    const on = await call('updateHousehold', { syncKinds: ['todo', 'chore'], supportsChores: true }, owner.idToken);
+    assert.deepEqual(on.result.household.sharedKinds, ['todo', 'chore']);
+    const legacy = await call('updateHousehold', { syncKinds: ['shopping'] }, partner.idToken);
+    assert.deepEqual(legacy.result.household.sharedKinds, ['chore', 'shopping']);
+    const off = await call('updateHousehold', { syncKinds: ['shopping'], supportsChores: true }, partner.idToken);
+    assert.deepEqual(off.result.household.sharedKinds, ['shopping']);
+  });
+
   it('Build 14：予定（event）をオン・オフできる。オフにしても共有の予定は消さない', async () => {
     const { owner, partner, groupID } = await household({ kinds: ['todo', 'shopping', 'list'] });
     const on = await call('updateHousehold', { syncKinds: ['event', 'todo', 'shopping'] }, partner.idToken);

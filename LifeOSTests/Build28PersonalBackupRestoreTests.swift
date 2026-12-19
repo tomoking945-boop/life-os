@@ -395,9 +395,9 @@ final class Build28FailureTests: XCTestCase {
         let (store, _, _) = filledStore()
         var object = try json(try encode(store.makePersonalBackup(now: build28Now)))
         // 2026-12-08 Build 29：版 2（用途つき）を読めるようにしたため、対応していない新しい版の例を 2 から 3 に変えた
-        object["formatVersion"] = 4
-        XCTAssertEqual(try parse(object).failure, .unsupportedVersion(4))
-        XCTAssertTrue(PersonalBackupError.unsupportedVersion(4).message.contains("新しい版のアプリ"))
+        object["formatVersion"] = 5
+        XCTAssertEqual(try parse(object).failure, .unsupportedVersion(5))
+        XCTAssertTrue(PersonalBackupError.unsupportedVersion(5).message.contains("新しい版のアプリ"))
         object["formatVersion"] = 0
         XCTAssertEqual(try parse(object).failure, .unsupportedVersion(0))
         object["formatVersion"] = "1"

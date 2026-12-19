@@ -32,11 +32,13 @@ enum SaveDestination: String, CaseIterable, Identifiable, Hashable {
 
 /// わが家で共有できる項目の種類（Build 7：ToDo・買い物。2026-11-01 Build 14：カレンダーから作る予定も）
 enum HouseholdItemPolicy {
+    // 通常の編集・変換画面で共有できる種類。家事は専用の設定がある場合だけ送る。
     static let kinds: Set<LifeItemKind> = [.event, .todo, .shopping]
 
     /// 共有の保存先へ送れる項目か（予定・ToDo・買い物で、名前が空でない）
     static func canShare(_ item: LifeItem) -> Bool {
-        kinds.contains(item.kind) && !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let allowed = item.kind == .chore ? item.chorePlan?.isValid == true : kinds.contains(item.kind)
+        return allowed && !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 
@@ -83,6 +85,11 @@ enum SharedItemPayload {
         ]
         if let deferredTo = item.deferredTo { fields["deferredTo"] = .date(deferredTo) }
         if let droppedAt = item.droppedAt { fields["droppedAt"] = .date(droppedAt) }
+        if item.kind == .chore, let plan = item.chorePlan {
+            fields["choreStart"] = .date(plan.start)
+            fields["choreFrequency"] = .string(plan.frequency.rawValue)
+            fields["choreDuty"] = .string(plan.duty.rawValue)
+        }
         addCalendarFields(from: item, to: &fields)
         return fields
     }
@@ -100,6 +107,11 @@ enum SharedItemPayload {
             "updatedBy": .currentUser,
             "updatedAt": .serverTimestamp,
         ]
+        if item.kind == .chore, let plan = item.chorePlan {
+            fields["choreStart"] = .date(plan.start)
+            fields["choreFrequency"] = .string(plan.frequency.rawValue)
+            fields["choreDuty"] = .string(plan.duty.rawValue)
+        }
         addCalendarFields(from: item, to: &fields)
         return fields
     }
@@ -125,11 +137,19 @@ enum SharedItemPayload {
         guard let id = UUID(uuidString: documentID),
               let kindText = data["kind"] as? String,
               let kind = LifeItemKind(rawValue: kindText),
-              HouseholdItemPolicy.kinds.contains(kind),
+              HouseholdItemPolicy.kinds.contains(kind) || kind == .chore,
               let title = data["title"] as? String,
               !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let date = data["date"] as? Date else {
             return nil
+        }
+        var plan: ChorePlan?
+        if kind == .chore {
+            guard let start = data["choreStart"] as? Date,
+                  let frequency = (data["choreFrequency"] as? String).flatMap(ChoreFrequency.init(rawValue:)),
+                  let duty = (data["choreDuty"] as? String).flatMap(ChoreDuty.init(rawValue:)) else { return nil }
+            plan = ChorePlan(start: start, frequency: frequency, duty: duty)
+            guard plan?.isValid == true else { return nil }
         }
         return LifeItem(
             id: id,
@@ -143,7 +163,8 @@ enum SharedItemPayload {
             deferredTo: data["deferredTo"] as? Date,
             droppedAt: data["droppedAt"] as? Date,
             eventColor: kind == .event ? (data["eventColor"] as? String).flatMap(CalendarEventColor.init(rawValue:)) : nil,
-            scheduleKind: kind == .event ? (data["scheduleKind"] as? String).flatMap(CalendarScheduleKind.init(rawValue:)) : nil
+            scheduleKind: kind == .event ? (data["scheduleKind"] as? String).flatMap(CalendarScheduleKind.init(rawValue:)) : nil,
+            chorePlan: plan
         )
     }
 }
@@ -408,6 +429,8 @@ final class SharedItemsService: HouseholdItemSyncing {
     /// わが家の情報が変わったとき（参加・退出・削除・サインアウト・設定の変更）
     func apply(household: HouseholdSummary?) {
         // 同じ値なら書き込まない（書くたびに、読んでいる画面が描き直されるため。2026-10-28 Build 10）
+        store?.choreViewerIsOwner = household?.isOwner ?? true
+        store?.chorePartnerJoined = household?.isFull ?? false
         let kinds = (household?.sharedKinds ?? []).filter(\.isSyncSupported)
         let newKinds = Set(kinds.compactMap { LifeItemKind(rawValue: $0.rawValue) })
         if enabledKinds != newKinds { enabledKinds = newKinds }
@@ -484,6 +507,7 @@ final class SharedItemsService: HouseholdItemSyncing {
         backend.create(groupID: groupID, id: item.id, fields: fields) { [weak self] failure in
             guard let self else { return }
             if let failure {
+                guard self.groupID == groupID else { return }
                 self.handleCreateFailure(failure, item: item, convertingLocal: convertingLocal)
             } else {
                 // サーバーに保存できた：送信待ちの印を外す。変換なら端末の個人項目を片付ける（ここまでは消さない）
@@ -498,6 +522,10 @@ final class SharedItemsService: HouseholdItemSyncing {
     private func handleCreateFailure(_ failure: SharedItemsFailure, item: LifeItem, convertingLocal: Bool) {
         let keptPersonal = store?.householdCreateFailed(item, convertingLocal: convertingLocal) ?? true
         lastFailure = failure
+        if item.chorePlan != nil {
+            notice = "家事を共有できませんでした（\(failure.reason)）。保存先を確認してもう一度登録してください。"
+            return
+        }
         notice = keptPersonal ? failure.fallbackNotice : "\(LifeFormatters.dateWithYear(item.date))の予定を共有できませんでした（\(failure.reason)）。"
     }
 

@@ -150,7 +150,7 @@ exports.updateHousehold = onCall({ enforceAppCheck: true }, async (request) => {
   const uid = requireUID(request);
   return runHousehold('updateHousehold', async () => ({
     household: await householdStore.updateHousehold({
-      db, FieldValue, uid, name: data(request).name, syncKinds: data(request).syncKinds,
+      db, FieldValue, uid, name: data(request).name, syncKinds: data(request).syncKinds, supportsChores: data(request).supportsChores,
     }),
   }));
 });

@@ -469,7 +469,7 @@ struct TodayView: View {
                     smallActionButton("あとで", systemImage: "clock.arrow.circlepath") {
                         viewModel.startPostponing(item)
                     }
-                    smallActionButton("もうやらない", systemImage: "xmark") {
+                    smallActionButton(item.nextChoreDate == nil ? "もうやらない" : "今回は休む", systemImage: "xmark") {
                         animate { viewModel.dropLeftover(item) }
                     }
                 }

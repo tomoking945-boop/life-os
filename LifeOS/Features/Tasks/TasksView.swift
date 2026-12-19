@@ -47,6 +47,9 @@ struct TasksView: View {
                     // v2：買い物は専用の表示（売り場ごと・よく買うもの・再購入候補・お店モード）
                     ShoppingSection(viewModel: shoppingViewModel)
                 } else {
+                    if viewModel.segment == .chores {
+                        LifeButton("家事を追加", systemImage: "plus") { viewModel.editChore() }
+                    }
                     HStack {
                         Spacer()
                         LifeSegmentControl(CompletionFilter.allCases, selection: $viewModel.completion) { $0.title }
@@ -59,29 +62,38 @@ struct TasksView: View {
                             .lifeSurface(.sunken, cornerRadius: LifeRadius.band)
                     } else {
                         LifeRuledList(viewModel.tasks) { item in
-                            let avatar = viewModel.avatar(for: item)
-                            LifeTaskRow(
-                                title: item.title,
-                                detail: viewModel.assigneeText(for: item),
-                                trailing: viewModel.trailingText(for: item),
-                                assigneeName: avatar?.name,
-                                assigneeImage: avatar?.image,
-                                isCompleted: item.isCompleted,
-                                tint: item.kind.tint,
-                                isShared: viewModel.isShared(item),
-                                onLater: { viewModel.startPostponing(item) }
-                            ) {
-                                withLifeAnimation(reduceMotion: reduceMotion) {
-                                    if viewModel.toggle(item) { celebrationCount += 1 }
+                            if viewModel.segment == .chores {
+                                ChoreRow(item: item, detail: viewModel.choreDetail(item),
+                                         edit: { viewModel.editChore(item) },
+                                         postpone: { viewModel.startPostponing(item) },
+                                         toggle: { _ = viewModel.toggle(item) })
+                            } else {
+                                let avatar = viewModel.avatar(for: item)
+                                LifeTaskRow(
+                                    title: item.title,
+                                    detail: viewModel.assigneeText(for: item),
+                                    trailing: viewModel.trailingText(for: item),
+                                    assigneeName: avatar?.name,
+                                    assigneeImage: avatar?.image,
+                                    isCompleted: item.isCompleted,
+                                    tint: item.kind.tint,
+                                    isShared: viewModel.isShared(item),
+                                    onLater: { viewModel.startPostponing(item) }
+                                ) {
+                                    withLifeAnimation(reduceMotion: reduceMotion) {
+                                        if viewModel.toggle(item) { celebrationCount += 1 }
+                                    }
                                 }
-                            }
-                            .padding(.vertical, LifeSpacing.xxs)
-                            .contextMenu {
-                                if HouseholdItemPolicy.kinds.contains(item.kind) {
-                                    Button {
-                                        viewModel.startEditing(item)
-                                    } label: {
-                                        Label("編集", systemImage: "pencil")
+                                .padding(.vertical, LifeSpacing.xxs)
+                                .contextMenu {
+                                    if item.chorePlan != nil {
+                                        Button { viewModel.editChore(item) } label: { Label("家事を編集", systemImage: "pencil") }
+                                    } else if HouseholdItemPolicy.kinds.contains(item.kind) {
+                                        Button {
+                                            viewModel.startEditing(item)
+                                        } label: {
+                                            Label("編集", systemImage: "pencil")
+                                        }
                                     }
                                 }
                             }
@@ -112,6 +124,11 @@ struct TasksView: View {
             viewModel.refreshNow()
         }
         .onChange(of: viewModel.requestedSegment) { viewModel.applyRequestedSegment() }
+        .sheet(item: $viewModel.choreDraft) { draft in
+            ChoreEditor(draft: draft, store: viewModel.storeForEditing, sharedMode: viewModel.showsScopeFilter,
+                        didSave: viewModel.didSaveChore)
+                .lifeSheetPresentation()
+        }
         .sheet(item: $viewModel.editingItem) { item in
             LifeItemEditSheet(item: item, store: viewModel.storeForEditing)
                 .lifeSheetPresentation()

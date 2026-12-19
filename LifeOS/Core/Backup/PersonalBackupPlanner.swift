@@ -12,6 +12,7 @@ import Foundation
 enum PersonalBackupCategory: String, CaseIterable, Identifiable {
     case events
     case todos
+    case chores
     case shopping
     case expenses
     case customExpenseCategories
@@ -26,6 +27,7 @@ enum PersonalBackupCategory: String, CaseIterable, Identifiable {
         switch self {
         case .events: return "予定"
         case .todos: return "ToDo"
+        case .chores: return "家事"
         case .shopping: return "買い物"
         case .expenses: return "支出"
         case .customExpenseCategories: return "自作カテゴリー"
@@ -147,7 +149,7 @@ enum PersonalBackupPlanner {
         // 予定・ToDo・買い物：同じ ID が端末にあれば端末を残す
         for record in backup.items {
             guard let kind = LifeItemKind(rawValue: record.kind) else { continue }
-            let category: PersonalBackupCategory = kind == .event ? .events : (kind == .todo ? .todos : .shopping)
+            let category: PersonalBackupCategory = kind == .event ? .events : (kind == .todo ? .todos : (kind == .chore ? .chores : .shopping))
             if device.itemIDs.contains(record.id) {
                 plan.exists(category)
                 continue
@@ -156,7 +158,7 @@ enum PersonalBackupPlanner {
                 id: record.id, title: record.title, kind: kind, ownership: .personal, date: record.date,
                 hasTime: record.hasTime, assignee: record.assignee.flatMap(Assignee.init(rawValue:)), isCompleted: record.isCompleted,
                 deferredTo: record.deferredTo, droppedAt: record.droppedAt, softTime: record.softTime.flatMap(SoftTime.init(rawValue:)),
-                eventColor: record.eventColor, scheduleKind: record.scheduleKind
+                eventColor: record.eventColor, scheduleKind: record.scheduleKind, chorePlan: record.chorePlan
             ))
             plan.add(category)
         }

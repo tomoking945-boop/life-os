@@ -274,7 +274,7 @@ async function deleteAllMatching(db, query) {
  * - syncKinds：同期できる種類（ToDo・買い物）のうち、オンにするもの（省略可）。「今後対応」の種類は保存されたまま残す
  * - 種類をオフにしても、すでにある共有項目は消さない（新しく作れなくなるだけ。Security Rules で確かめる）
  */
-async function updateHousehold({ db, FieldValue, uid, name, syncKinds, nowMs = Date.now() }) {
+async function updateHousehold({ db, FieldValue, uid, name, syncKinds, supportsChores, nowMs = Date.now() }) {
   requireValidUID(uid);
   if (name === undefined && syncKinds === undefined) throw new HouseholdFailure('invalid-update');
   let checkedName = null;
@@ -289,7 +289,7 @@ async function updateHousehold({ db, FieldValue, uid, name, syncKinds, nowMs = D
     const changes = { updatedAt: FieldValue.serverTimestamp() };
     if (checkedName !== null) changes.name = checkedName;
     if (syncKinds !== undefined) {
-      const planned = planSharedKindsUpdate(current.group.sharedKinds, syncKinds);
+      const planned = planSharedKindsUpdate(current.group.sharedKinds, syncKinds, supportsChores);
       if (!planned.ok) throw new HouseholdFailure(planned.code);
       changes.sharedKinds = planned.kinds;
     }

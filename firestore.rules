@@ -125,10 +125,22 @@ service cloud.firestore {
       // 共有項目。2026-10-28（Build 7）から新しく作れるのは ToDo・買い物。
       // 2026-11-01（Build 14）から、カレンダーで「わが家で共有」を選んだ予定（event）も作れる（同じ場所・同じ形）
       match /items/{itemID} {
+        // Build 36：既存の家事に設定を捏造せず、新規の家事には3項目すべてを要求する。
+        function validChore(data) {
+          return data.kind == 'chore'
+            && data.choreStart is timestamp && data.choreStart <= data.date
+            && data.choreFrequency in ['once', 'daily', 'weekly', 'fortnightly', 'monthly']
+            && data.choreDuty in ['owner', 'member', 'either', 'ownerFirst', 'memberFirst']
+            && (data.choreFrequency != 'once' || data.choreDuty in ['owner', 'member', 'either'])
+            && data.get('assigneeUID', null) == null
+            && data.title.trim().size() > 0;
+        }
+
         function validItem(data) {
           return data.keys().hasOnly([
               'schemaVersion', 'title', 'kind', 'date', 'hasTime', 'assigneeUID', 'isCompleted',
-              'deferredTo', 'droppedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'eventColor', 'scheduleKind'
+              'deferredTo', 'droppedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'eventColor', 'scheduleKind',
+              'choreStart', 'choreFrequency', 'choreDuty'
             ])
             && data.keys().hasAll([
               'title', 'kind', 'date', 'hasTime', 'isCompleted', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
@@ -136,6 +148,7 @@ service cloud.firestore {
             && (!('schemaVersion' in data) || data.schemaVersion == 1)
             && isShortText(data.title, 200)
             && data.kind in ['event', 'todo', 'chore', 'shopping']
+            && (!data.keys().hasAny(['choreStart', 'choreFrequency', 'choreDuty']) || validChore(data))
             && data.date is timestamp
             && data.hasTime is bool
             && data.isCompleted is bool
@@ -167,11 +180,12 @@ service cloud.firestore {
 
         allow read: if isMember(groupID);
 
-        // 作成：予定・ToDo・買い物だけ・設定でオンの種類だけ・schemaVersion 1・作成者は本人・作成日時はサーバーの時刻
+        // 作成：予定・ToDo・買い物・設定つきの家事・設定でオンの種類だけ・schemaVersion 1・作成者は本人・作成日時はサーバーの時刻
         // （予定は Build 14 から。わが家の設定で「予定」がオンのときだけ）
         allow create: if isMember(groupID)
           && validItem(request.resource.data)
-          && request.resource.data.kind in ['event', 'todo', 'shopping']
+          && (request.resource.data.kind in ['event', 'todo', 'shopping']
+              || (request.resource.data.kind == 'chore' && validChore(request.resource.data)))
           && kindIsEnabled(request.resource.data.kind)
           && validNewEvent(request.resource.data)
           && request.resource.data.get('schemaVersion', 0) == 1
@@ -183,6 +197,7 @@ service cloud.firestore {
         allow update: if isMember(groupID)
           && validItem(request.resource.data)
           && request.resource.data.kind == resource.data.kind
+          && (!('choreStart' in resource.data) || 'choreStart' in request.resource.data)
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.get('schemaVersion', 0) == resource.data.get('schemaVersion', 0);

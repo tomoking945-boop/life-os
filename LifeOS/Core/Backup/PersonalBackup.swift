@@ -26,7 +26,8 @@ struct PersonalBackup: Codable, Equatable {
     static let purposeFormatVersion = 2
     /// このアプリが読める版
     static let calendarAndCategoriesFormatVersion = 3
-    static let supportedFormatVersions: ClosedRange<Int> = 1...3
+    static let choresFormatVersion = 4
+    static let supportedFormatVersions: ClosedRange<Int> = 1...4
     /// 読み込むファイルの大きさの上限（10MB。これより大きいファイルは読まない）
     static let maxFileBytes = 10 * 1024 * 1024
 
@@ -63,6 +64,7 @@ struct PersonalBackup: Codable, Equatable {
         var softTime: String?
         var eventColor: CalendarEventColor? = nil
         var scheduleKind: CalendarScheduleKind? = nil
+        var chorePlan: ChorePlan? = nil
     }
 
     /// 自分だけの支出
@@ -305,7 +307,13 @@ enum PersonalBackupValidator {
         var itemIDs: Set<UUID> = []
         for item in backup.items {
             guard itemIDs.insert(item.id).inserted else { return "予定・ToDo・買い物の ID の重複" }
-            guard let kind = LifeItemKind(rawValue: item.kind), itemKinds.contains(kind) else { return "予定・ToDo・買い物の種類" }
+            guard let kind = LifeItemKind(rawValue: item.kind) else { return "項目の種類" }
+            if kind == .chore {
+                guard backup.formatVersion >= PersonalBackup.choresFormatVersion,
+                      let plan = item.chorePlan, plan.duty == .owner, plan.isValid,
+                      dateRange.contains(plan.start), plan.start <= item.date, item.assignee == Assignee.me.rawValue
+                else { return "自分の家事の設定" }
+            } else if !itemKinds.contains(kind) || item.chorePlan != nil { return "予定・ToDo・買い物の種類" }
             guard validTitle(item.title) else { return "予定・ToDo・買い物の名前" }
             guard dateRange.contains(item.date),
                   item.deferredTo.map(dateRange.contains) ?? true,

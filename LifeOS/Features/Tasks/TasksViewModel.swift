@@ -81,6 +81,31 @@ final class TasksViewModel {
     // MARK: - 編集（名前・保存先・削除。2026-10-28）
 
     var editingItem: LifeItem?
+    var choreDraft: ChoreDraft?
+
+    func editChore(_ item: LifeItem? = nil) {
+        choreDraft = ChoreDraft(item: item, now: now, householdSession: store.choreHouseholdSession)
+    }
+
+    func didSaveChore(_ draft: ChoreDraft) {
+        guard draft.original == nil else { return }
+        completion = .incomplete
+        let target: Ownership = draft.destination == .household ? .shared : .personal
+        if showsScopeFilter && !scope.includes(target) {
+            scope = target == .shared ? .shared : .mine
+        }
+    }
+
+    func choreDetail(_ item: LifeItem) -> String {
+        var parts = [LifeFormatters.dateNoting(item.displayDate, now: now)]
+        if item.showsTime { parts.append(LifeFormatters.time(item.displayDate)) }
+        if let plan = item.chorePlan {
+            parts.append(plan.frequency.title)
+            parts.append("担当：" + item.choreAssigneeLabel + (plan.duty.alternating ? "（交代）" : ""))
+            if let next = item.nextChoreDate { parts.append("次回 " + LifeFormatters.shortDate(next)) }
+        } else { parts.append(assigneeText(for: item)) }
+        return parts.joined(separator: "・")
+    }
 
     func startEditing(_ item: LifeItem) {
         editingItem = item
@@ -97,7 +122,7 @@ final class TasksViewModel {
         // 「今日」は今日画面と同じ決まり（今日の項目＋残っている未完了）。LifeStore.taskItems(dueOn:) を使う
         let base = segment == .today
             ? store.taskItems(dueOn: now, scope: scope)
-            : store.visibleItems.filter { $0.isTask && !$0.isHabit && !$0.isDropped && scope.includes($0.ownership) }
+            : store.visibleItems(asOf: now).filter { $0.isTask && !$0.isHabit && !$0.isDropped && scope.includes($0.ownership) }
         return base
             .filter { item in
                 switch segment {
@@ -118,6 +143,7 @@ final class TasksViewModel {
     /// 担当：どちらでも など
     /// TODO: 担当者が未設定の項目の表示は仕様未定。現状は「担当：未設定」。
     func assigneeText(for item: LifeItem) -> String {
+        if item.chorePlan != nil { return "担当：" + item.choreAssigneeLabel }
         if isShared(item) { return HouseholdSharedMark.label }
         guard let assignee = item.assignee else { return "担当：未設定" }
         return "担当：\(appState.profile.displayName(for: assignee))"
@@ -164,7 +190,7 @@ final class TasksViewModel {
     }
 
     func postpone(_ item: LifeItem, to option: PostponeOption) {
-        store.reschedule(item.id, to: option.date(from: now))
+        store.reschedule(item.id, to: option.date(from: now), now: now)
     }
 
     /// 基準の時刻を新しくする（画面を開いたとき・アプリに戻ったとき）
@@ -176,11 +202,11 @@ final class TasksViewModel {
     @discardableResult
     func toggle(_ item: LifeItem) -> Bool {
         guard segment == .today else {
-            store.toggleCompletion(of: item.id)
+            store.toggleCompletion(of: item.id, at: now)
             return false
         }
         let previous = todayProgress
-        store.toggleCompletion(of: item.id)
+        store.toggleCompletion(of: item.id, at: now)
         return todayProgress.reachedCompletion(from: previous) && appState.claimDailyTaskCelebration(on: now)
     }
 }

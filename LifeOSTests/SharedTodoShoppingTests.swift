@@ -33,7 +33,8 @@ final class FakeSharedServer {
         // 同じ ID がすでにある（作成日時を変える上書きは Rules が断る）・オフの種類・予定と ToDo と買い物以外は断る。
         // 予定（Build 14）は、完了なし・担当なしでだけ作れる（Security Rules の validNewEvent と同じ）
         guard documents[id] == nil,
-              let kind = data["kind"] as? String, ["event", "todo", "shopping"].contains(kind), enabledKinds.contains(kind),
+              let kind = data["kind"] as? String, ["event", "todo", "shopping", "chore"].contains(kind), enabledKinds.contains(kind),
+              kind != "chore" || SharedItemPayload.item(documentID: id.uuidString, data: data)?.chorePlan != nil,
               data["schemaVersion"] as? Int == 1,
               kind != "event" || ((data["isCompleted"] as? Bool) == false && data["assigneeUID"] is NSNull) else {
             return .permissionDenied

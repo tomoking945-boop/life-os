@@ -122,13 +122,15 @@ final class Build35DailyTaskCelebrationTests: XCTestCase {
         XCTAssertTrue(tasks.toggle(current))
     }
 
-    func testBuildNumberIs35() throws {
+    func testBuildNumberAtLeast35() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let project = try String(contentsOf: root.appendingPathComponent("LifeOS.xcodeproj/project.pbxproj"), encoding: .utf8)
         let versions = project.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("CURRENT_PROJECT_VERSION = ") }
-        XCTAssertEqual(versions, Array(repeating: "CURRENT_PROJECT_VERSION = 35;", count: 4))
+        XCTAssertEqual(versions.count, 4)
+        XCTAssertEqual(Set(versions).count, 1)
+        XCTAssertGreaterThanOrEqual(Int(versions.first?.filter(\.isNumber) ?? "") ?? 0, 35)
     }
 
     private func task(_ title: String, kind: LifeItemKind = .todo) -> LifeItem {

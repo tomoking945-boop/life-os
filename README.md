@@ -61,6 +61,7 @@
 - [1か月分の勤務予定の一括登録（Build 33）](docs/BUILD_33_MONTHLY_SHIFT_ENTRY.md)
 - [今日の勤務予定と優先するやること（Build 34）](docs/BUILD_34_TODAY_SHIFTS_AND_PRIORITIES.md)
 - [今日のやることの達成（Build 35）](docs/BUILD_35_DAILY_TASK_CELEBRATION.md)
+- [家事の繰り返しと担当・交代制（Build 36）](docs/BUILD_36_RECURRING_HOUSEHOLD_CHORES.md)
 
 ## UIプロトタイプの動かし方
 

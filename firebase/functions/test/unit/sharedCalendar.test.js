@@ -75,12 +75,12 @@ describe('Build 14：予定はプッシュ通知しない（ToDo・買い物の�
 describe('Build 14：ルール（共有項目 items）', () => {
   const block = rules.slice(rules.indexOf('match /items/{itemID}'), rules.indexOf('match /expenses/{expenseID}'));
 
-  it('新しく作れるのは 予定・ToDo・買い物。家事は作れない。わが家の設定でオンの種類だけ', () => {
+  it('予定・ToDo・買い物と設定付き家事だけ。わが家の設定でオンの種類だけ', () => {
     assert.ok(block.length > 0);
     assert.match(block, /request\.resource\.data\.kind in \['event', 'todo', 'shopping'\]/);
     assert.match(block, /&& kindIsEnabled\(request\.resource\.data\.kind\)/);
     assert.match(block, /&& validNewEvent\(request\.resource\.data\)/);
-    assert.ok(!/kind in \['event', 'todo', 'chore', 'shopping'\]\s*\n\s*&& kindIsEnabled/.test(block), '作成で家事を許さない');
+    assert.ok(!/kind in \['event', 'todo', 'chore', 'shopping'\]\s*\n\s*&& kindIsEnabled/.test(block), '設定なしの家事を許さない');
   });
 
   it('作成者・作成日時・更新者・更新日時は本人とサーバーの時刻', () => {
@@ -100,7 +100,7 @@ describe('Build 14：ルール（共有項目 items）', () => {
   });
 
   it('決まった項目だけ（メモ・場所・メールアドレス・端末・トークン・外部カレンダーの項目は書けない）', () => {
-    assert.match(block, /keys\(\)\.hasOnly\(\[\s*'schemaVersion', 'title', 'kind', 'date', 'hasTime', 'assigneeUID', 'isCompleted',\s*'deferredTo', 'droppedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'eventColor', 'scheduleKind'\s*\]\)/);
+    assert.match(block, /keys\(\)\.hasOnly\(\[\s*'schemaVersion', 'title', 'kind', 'date', 'hasTime', 'assigneeUID', 'isCompleted',\s*'deferredTo', 'droppedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'eventColor', 'scheduleKind',\s*'choreStart', 'choreFrequency', 'choreDuty'\s*\]\)/);
     for (const word of ['memo', 'note', 'location', 'email', 'device', 'token', 'calendarIdentifier', 'externalID']) {
       assert.ok(!block.includes(`'${word}'`), word);
     }

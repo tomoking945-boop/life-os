@@ -56,7 +56,10 @@ final class FirebaseHouseholdBackend: HouseholdBackend {
     func updateHousehold(name: String?, syncKinds: [SharedSpaceKind]?) async throws -> HouseholdSummary {
         var data: [String: Any] = [:]
         if let name { data["name"] = name }
-        if let syncKinds { data["syncKinds"] = syncKinds.map(\.rawValue) }
+        if let syncKinds {
+            data["syncKinds"] = syncKinds.map(\.rawValue)
+            data["supportsChores"] = true
+        }
         let result = try await call("updateHousehold", data)
         guard let dictionary = result as? [String: Any],
               let summary = HouseholdSummary(payload: dictionary["household"]) else { throw HouseholdFailure.other }

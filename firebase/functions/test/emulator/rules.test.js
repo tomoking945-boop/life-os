@@ -509,7 +509,47 @@ describe('共有 ToDo・買い物（Build 7）', () => {
     });
   }
 
-  it('新しく作れるのは 予定・ToDo・買い物だけ（家事は作れない。予定は Build 14 から、設定でオンのときだけ）', async () => {
+  function chore(uid) {
+    const item = sharedItem(uid);
+    return { ...item, kind: 'chore', choreStart: item.date, choreFrequency: 'weekly', choreDuty: 'ownerFirst' };
+  }
+
+  it('Build 36：共有オンで作成し、相手が完了・担当変更・削除。オフでは新規だけを拒否', async () => {
+    const path = 'groups/' + GROUP + '/items/laundry';
+    const a = doc(as('alice'), path);
+    const b = doc(as('bob'), path);
+    await assertFails(setDoc(a, chore('alice')));
+    await setSharedKinds(['chore']);
+    await assertSucceeds(setDoc(a, chore('alice')));
+    await setSharedKinds(['todo']);
+    await assertSucceeds(updateDoc(b, { isCompleted: true, choreDuty: 'member', updatedAt: serverTimestamp(), updatedBy: 'bob' }));
+    assert.equal((await getDoc(a)).data().isCompleted, true);
+    await assertSucceeds(deleteDoc(b));
+  });
+
+  it('Build 36：家事の形、ほかの種類への混入、設定の欠落を検証', async () => {
+    await setSharedKinds(['todo', 'chore']);
+    const ref = doc(as('bob'), 'groups/' + GROUP + '/items/bath');
+    for (const change of [{ choreFrequency: 'sometimes' }, { choreDuty: 'someone' }, { kind: 'todo' },
+      { choreStart: '2026-12' }, { choreFrequency: 'once' }, { assigneeUID: 'alice' }, { title: '  ' }]) {
+      await assertFails(setDoc(ref, { ...chore('bob'), ...change }));
+    }
+    await assertSucceeds(setDoc(ref, chore('bob')));
+    await assertFails(updateDoc(ref, { choreFrequency: deleteField(), choreDuty: deleteField(), choreStart: deleteField(), updatedAt: serverTimestamp() }));
+  });
+
+  it('Build 36：他世帯・未認証では家事の閲覧も変更もできない', async () => {
+    await setSharedKinds(['chore']);
+    const path = 'groups/' + GROUP + '/items/dishes';
+    await assertSucceeds(setDoc(doc(as('alice'), path), chore('alice')));
+    for (const db of [as('mallory'), testEnv.unauthenticatedContext().firestore()]) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(updateDoc(doc(db, path), { updatedBy: 'mallory', updatedAt: serverTimestamp(), isCompleted: true }));
+      await assertFails(deleteDoc(doc(db, path)));
+    }
+  });
+
+  it('設定なしで作れるのは 予定・ToDo・買い物だけ（予定は Build 14 から、設定でオンのときだけ）', async () => {
     const db = as('bob');
     await setSharedKinds(['event', 'todo', 'chore', 'shopping']);
     await assertSucceeds(setDoc(doc(db, `groups/${GROUP}/items/k-todo`), sharedItem('bob')));
@@ -1057,7 +1097,7 @@ describe('Build 14：カレンダーから共有する予定（groups/{groupID}/
     await assertFails(deleteDoc(doc(bob, eventPath())));
   });
 
-  it('予定の種類はあとから変えられない。ToDo・買い物・家計簿の権限は緩まない（家事・支出は items に作れない）', async () => {
+  it('予定の種類はあとから変えられない。ToDo・買い物・家計簿の権限は緩まない（設定なしの家事・支出は items に作れない）', async () => {
     await setSharedKinds(['event', 'todo', 'chore', 'shopping', 'money']);
     const bob = as('bob');
     await assertSucceeds(setDoc(doc(bob, eventPath()), sharedEvent('bob')));

@@ -721,18 +721,18 @@ final class Build14SharedEventSyncTests: XCTestCase {
 final class Build14HouseholdSettingsTests: XCTestCase {
     /// 予定は「今後対応」から同期できる種類へ。はじめの設定は ToDo・買い物だけ（予定を自動でオンにしない）
     func testEventIsToggleableButNotDefault() {
-        XCTAssertEqual(SharedSpaceKind.syncSupported, [.event, .todo, .shopping, .money])
+        XCTAssertEqual(SharedSpaceKind.syncSupported, [.event, .todo, .chore, .shopping, .money])
         XCTAssertFalse(SharedSpaceKind.comingSoon.contains(.event))
         XCTAssertEqual(SharedSpaceKind.defaultSelection, [.todo, .shopping])
         XCTAssertEqual(HouseholdItemPolicy.kinds, [.event, .todo, .shopping])
-        XCTAssertFalse(HouseholdItemPolicy.kinds.contains(.chore), "家事は共有しない")
+        XCTAssertFalse(HouseholdItemPolicy.kinds.contains(.chore), "通常の編集から家事を共有しない")
     }
 
     /// 設定画面：予定・ToDo・買い物・家計簿を切り替えられる。今後対応は家事・保証書・リスト・メモ
     func testSettingsTexts() throws {
         let settings = try readSource("LifeOS/Features/Profile/HouseholdSettingsView.swift")
         XCTAssertTrue(settings.contains("ForEach(SharedSpaceKind.syncSupported)"))
-        XCTAssertTrue(settings.contains("家事・保証書・リスト・メモの共有は、今後のアップデートで対応します。"))
+        XCTAssertTrue(settings.contains("保証書・リスト・メモの共有は、今後のアップデートで対応します。"))
         XCTAssertFalse(settings.contains("予定・家事・保証書・リスト・メモの共有は"))
         let section = try readSource("LifeOS/Features/Profile/HouseholdSection.swift")
         XCTAssertFalse(section.contains("予定などの共有は今後対応します"))

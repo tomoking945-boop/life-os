@@ -90,7 +90,7 @@ final class TodayViewModel {
     var showsScopeFilter: Bool { appState.usageStyle.showsScopeFilter }
 
     private var todaysItems: [LifeItem] {
-        store.items(on: now, scope: appState.effectiveScope)
+        store.items(on: now, scope: appState.effectiveScope, asOf: now)
     }
 
     // MARK: - 一人 / 家族・パートナー
@@ -160,6 +160,7 @@ final class TodayViewModel {
 
     /// タイムラインの行の補足（予定は残り時間、それ以外は従来の補足）
     func timelineDetail(for item: LifeItem) -> String? {
+        if item.chorePlan != nil { return detailText(for: item) }
         if item.kind == .event && item.showsTime && item.displayDate > now {
             var parts = [remainingText(for: item)]
             if let assignee = item.assignee, assignee != .me {
@@ -205,6 +206,10 @@ final class TodayViewModel {
 
     /// 行の補足（時刻・種類・担当）
     func detailText(for item: LifeItem) -> String? {
+        if let plan = item.chorePlan {
+            return [item.showsTime ? LifeFormatters.time(item.displayDate) : nil, plan.frequency.title,
+                    "担当：" + item.choreAssigneeLabel].compactMap { $0 }.joined(separator: "・")
+        }
         var parts: [String] = []
         if item.showsTime {
             let hour = LifeCalendar.calendar.component(.hour, from: item.displayDate)
@@ -238,7 +243,7 @@ final class TodayViewModel {
     func postpone(_ item: LifeItem, to option: PostponeOption) {
         let before = snapshot(of: item)
         expandedLeftoverID = nil
-        store.reschedule(item.id, to: option.date(from: now))
+        store.reschedule(item.id, to: option.date(from: now), now: now)
         notify("「\(item.title)」を\(option.doneMessage)", undo: undoRestoring(before))
     }
 
@@ -257,7 +262,7 @@ final class TodayViewModel {
 
     /// 変更前の状態（保存されている最新のもの）
     private func snapshot(of item: LifeItem) -> LifeItem {
-        store.visibleItems.first(where: { $0.id == item.id }) ?? item
+        store.visibleItems(asOf: now).first(where: { $0.id == item.id }) ?? item
     }
 
     /// わが家で共有している項目か（共有マーク。2026-10-28）
@@ -316,7 +321,7 @@ final class TodayViewModel {
     func showToday(_ item: LifeItem) {
         let before = snapshot(of: item)
         expandedLeftoverID = nil
-        store.reschedule(item.id, to: LifeCalendar.startOfDay(now))
+        store.reschedule(item.id, to: LifeCalendar.startOfDay(now), now: now)
         notify("「\(item.title)」を今日に表示します", undo: undoRestoring(before))
     }
 
@@ -328,7 +333,8 @@ final class TodayViewModel {
         let before = snapshot(of: item)
         expandedLeftoverID = nil
         store.drop(item.id, at: now)
-        notify("「\(item.title)」はもうやらないことにしました", undo: undoRestoring(before))
+        let message = item.nextChoreDate == nil ? "「\(item.title)」はもうやらないことにしました" : "「\(item.title)」は今回だけお休みします"
+        notify(message, undo: undoRestoring(before))
     }
 
     // MARK: - NEXT

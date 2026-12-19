@@ -360,8 +360,8 @@ final class Build29FlowsAndRegressionTests: XCTestCase {
         XCTAssertEqual(PersonalBackupReader.parse(try PersonalBackupCoding.encode(bad)).failure, .invalidValue("支出の用途"))
         // 版 4 は新しい版のアプリのもの
         var newer = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        newer["formatVersion"] = 4
-        XCTAssertEqual(PersonalBackupReader.parse(try JSONSerialization.data(withJSONObject: newer)).failure, .unsupportedVersion(4))
+        newer["formatVersion"] = 5
+        XCTAssertEqual(PersonalBackupReader.parse(try JSONSerialization.data(withJSONObject: newer)).failure, .unsupportedVersion(5))
     }
 
     /// カテゴリー別の集計・予算・月次レポート・CSV の列と形は変わらない（用途で集計しない・CSV に用途の列を足さない）

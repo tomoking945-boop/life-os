@@ -17,6 +17,9 @@ final class LifeStore {
     var memories: [LifeMemory]
     /// 家事オートパイロットの候補
     var choreTemplates: [ChoreTemplate]
+    private(set) var choreHouseholdSession = UUID()
+    var choreViewerIsOwner = true
+    var chorePartnerJoined = false
     /// 家事オートパイロットの今日の状態
     var autopilot: AutopilotDay?
     /// よく買うもの
@@ -285,7 +288,7 @@ final class LifeStore {
         let householdIDs = Set(householdItems.map(\.id))
         return items.filter { item in
             item.ownership == .personal
-                && PersonalBackupValidator.itemKinds.contains(item.kind)
+                && (PersonalBackupValidator.itemKinds.contains(item.kind) || (item.kind == .chore && item.chorePlan != nil))
                 && !pendingPersonalConversions.contains(item.id)
                 && pendingHouseholdCreates[item.id] == nil
                 && !householdIDs.contains(item.id)
@@ -333,7 +336,7 @@ final class LifeStore {
                     id: item.id, title: item.title, kind: item.kind.rawValue, date: item.date, hasTime: item.hasTime,
                     assignee: item.assignee?.rawValue, isCompleted: item.isCompleted, deferredTo: item.deferredTo,
                     droppedAt: item.droppedAt, softTime: item.softTime?.rawValue,
-                    eventColor: item.eventColor, scheduleKind: item.scheduleKind
+                    eventColor: item.eventColor, scheduleKind: item.scheduleKind, chorePlan: item.chorePlan
                 )
             },
             expenses: expenses.map { expense in
@@ -364,6 +367,7 @@ final class LifeStore {
         if backup.usesCalendarAndCategoryFields {
             backup.formatVersion = PersonalBackup.calendarAndCategoriesFormatVersion
         }
+        if items.contains(where: { $0.chorePlan != nil }) { backup.formatVersion = PersonalBackup.choresFormatVersion }
         return backup
     }
 
@@ -519,8 +523,9 @@ final class LifeStore {
     /// 完了を切り替える。暮らしメモリーから追加した項目なら、完了で「前回」の記録を残し、取り消しで記録を消す。
     /// わが家の共有項目なら、共有の保存先へ送る（2026-10-28）
     func toggleCompletion(of id: LifeItem.ID, at now: Date) {
-        if updateHouseholdItem(id, { $0.isCompleted.toggle() }) { return }
+        if updateHouseholdItem(id, at: now, { $0.isCompleted.toggle() }) { return }
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index] = items[index].currentChore(at: now, viewerIsOwner: true)
         items[index].isCompleted.toggle()
         let item = items[index]
         if let memoryID = item.memoryID, let memoryIndex = memories.firstIndex(where: { $0.id == memoryID }) {
@@ -555,7 +560,11 @@ final class LifeStore {
     /// 「あとで」「未完了救済」で回した項目は、回した先の日に表示する（元の日付は変えない）。
     /// 「もうやらない」にした項目は出さない。
     func items(on day: Date, scope: ScopeFilter) -> [LifeItem] {
-        visibleItems
+        items(on: day, scope: scope, asOf: LifeCalendar.now)
+    }
+
+    func items(on day: Date, scope: ScopeFilter, asOf: Date) -> [LifeItem] {
+        visibleItems(asOf: asOf)
             .filter { !$0.isDropped && LifeCalendar.isSameDay($0.displayDate, day) && scope.includes($0.ownership) }
             .sorted { lhs, rhs in
                 if lhs.showsTime != rhs.showsTime { return lhs.showsTime }
@@ -570,7 +579,7 @@ final class LifeStore {
     /// - 習慣・予定・「もうやらない」は出さない。完了は「完了」の切り替えで出す
     func taskItems(dueOn day: Date, scope: ScopeFilter) -> [LifeItem] {
         let start = LifeCalendar.startOfDay(day)
-        return visibleItems.filter { item in
+        return visibleItems(asOf: day).filter { item in
             item.isTask && !item.isHabit && !item.isDropped && scope.includes(item.ownership)
                 && (LifeCalendar.isSameDay(item.displayDate, day) || (!item.isCompleted && item.displayDate < start))
         }
@@ -579,7 +588,7 @@ final class LifeStore {
     /// 未完了救済：指定日より前に残っている未完了のタスク（習慣は除く）
     func leftovers(before day: Date, scope: ScopeFilter) -> [LifeItem] {
         let start = LifeCalendar.startOfDay(day)
-        return visibleItems
+        return visibleItems(asOf: day)
             .filter { item in
                 item.isTask && !item.isHabit && !item.isCompleted && !item.isDropped
                     && item.displayDate < start && scope.includes(item.ownership)
@@ -589,16 +598,22 @@ final class LifeStore {
 
     /// あとで・未完了救済：表示先の日時を変える（元の日付 `date` は変えない）
     func reschedule(_ id: LifeItem.ID, to date: Date) {
-        if updateHouseholdItem(id, { $0.deferredTo = date }) { return }
+        reschedule(id, to: date, now: LifeCalendar.now)
+    }
+
+    func reschedule(_ id: LifeItem.ID, to date: Date, now: Date) {
+        if updateHouseholdItem(id, at: now, { $0.deferredTo = date }) { return }
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index] = items[index].currentChore(at: now, viewerIsOwner: true)
         items[index].deferredTo = date
         save()
     }
 
     /// もうやらない：削除せず、一覧に出さないだけにする
     func drop(_ id: LifeItem.ID, at date: Date = LifeCalendar.now) {
-        if updateHouseholdItem(id, { $0.droppedAt = date }) { return }
+        if updateHouseholdItem(id, at: date, { $0.droppedAt = date }) { return }
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index] = items[index].currentChore(at: date, viewerIsOwner: true)
         items[index].droppedAt = date
         save()
     }
@@ -828,7 +843,15 @@ final class LifeStore {
 
     /// 画面に出す項目：端末の項目＋わが家の共有項目。
     /// 同じ ID（共有へ変換中）なら共有の方だけを出す（二重に出さない）
-    var visibleItems: [LifeItem] {
+    var visibleItems: [LifeItem] { visibleItems(asOf: LifeCalendar.now) }
+
+    func visibleItems(asOf day: Date) -> [LifeItem] {
+        let raw = combinedItems
+        guard raw.contains(where: { $0.chorePlan != nil }) else { return raw }
+        return raw.map { $0.currentChore(at: day, viewerIsOwner: choreViewerIsOwner) }
+    }
+
+    private var combinedItems: [LifeItem] {
         guard !householdItems.isEmpty else { return items }
         let sharedIDs = Set(householdItems.map(\.id))
         return items.filter { !sharedIDs.contains($0.id) } + householdItems
@@ -849,7 +872,7 @@ final class LifeStore {
 
     /// その種類で「わが家で共有」を選べるか（ToDo・買い物で、わが家の設定でオン）
     func canShareInHousehold(_ kind: LifeItemKind) -> Bool {
-        HouseholdItemPolicy.kinds.contains(kind) && (householdSync?.allowsSharing(kind) ?? false)
+        (kind == .chore || HouseholdItemPolicy.kinds.contains(kind)) && (householdSync?.allowsSharing(kind) ?? false)
     }
 
     /// 新しい項目を、選んだ保存先へ追加する。
@@ -880,6 +903,42 @@ final class LifeStore {
         householdItems.append(shared)
         pendingHouseholdCreates[shared.id] = shared
         sync.createHouseholdItem(shared, convertingLocal: convertingLocal)
+    }
+
+    /// 保存先は作成時に決める。共有が使えない場合、個人用に振り替えない。
+    func saveChore(_ draft: ChoreDraft, now: Date = LifeCalendar.now) -> String? {
+        let current = combinedItems.first { $0.id == draft.id }
+        let shared = draft.destination == .household
+        if shared && draft.householdSession != choreHouseholdSession {
+            return "わが家が変わりました。保存先を確認してもう一度開いてください。"
+        }
+        if let original = draft.original {
+            guard let current, current.kind == .chore, current.chorePlan == original.chorePlan,
+                  current.title == original.title, current.ownership == original.ownership,
+                  shared == isHouseholdItem(draft.id), shared == (current.ownership == .shared)
+            else { return "家事が変更または削除されました。もう一度開いてください。" }
+        } else if current != nil { return "登録済みです。" }
+        guard let item = draft.makeItem(current: current, now: now, viewerIsOwner: choreViewerIsOwner)
+        else { return "名前と繰り返し、担当を確認してください。" }
+        if shared {
+            guard let sync = householdSync, sync.canDeleteHouseholdItems else { return "わが家への参加を確認してください。" }
+            if current != nil {
+                guard updateHouseholdItem(item.id, at: now, { $0 = item }) else { return "家事が見つかりません。" }
+            } else {
+                guard canShareInHousehold(.chore) else { return "わが家の設定で「家事」をオンにしてください。" }
+                enqueueHouseholdCreate(item, using: sync)
+            }
+        } else {
+            var updated = items
+            if let i = updated.firstIndex(where: { $0.id == item.id }) { updated[i] = item }
+            else { updated.append(item) }
+            if persists, !LocalStorage.save(snapshot(items: updated), to: Self.fileName) {
+                return "このiPhoneに保存できませんでした。空き容量を確認してください。"
+            }
+            items = updated
+            notifyItemObservers()
+        }
+        return nil
     }
 
     func addMonthlyShiftEvents(
@@ -972,6 +1031,7 @@ final class LifeStore {
             completion(false)
             return false
         }
+        if item.chorePlan != nil { return false }
         guard !convertingLocal, !items.contains(where: { $0.id == item.id }) else { return true }
         items.append(Self.personalCopy(item))
         save()
@@ -980,6 +1040,7 @@ final class LifeStore {
 
     /// 共有項目の表示を消す（退出・わが家の削除・サインアウトのとき）。端末の個人データは消さない
     func clearHouseholdItems() {
+        choreHouseholdSession = UUID()
         // 送信待ちの表示を外す。共有の結果を受ける処理は、返事が来るまで残す。
         pendingHouseholdCreates = [:]
         lastHouseholdSnapshotIDs = []
@@ -1019,9 +1080,9 @@ final class LifeStore {
     }
 
     /// わが家の共有項目を変えて、共有の保存先へ送る。共有項目でなければ false（端末の項目として扱う）
-    private func updateHouseholdItem(_ id: LifeItem.ID, _ change: (inout LifeItem) -> Void) -> Bool {
+    private func updateHouseholdItem(_ id: LifeItem.ID, at now: Date = LifeCalendar.now, _ change: (inout LifeItem) -> Void) -> Bool {
         guard let index = householdItems.firstIndex(where: { $0.id == id }) else { return false }
-        var item = householdItems[index]
+        var item = householdItems[index].currentChore(at: now, viewerIsOwner: choreViewerIsOwner)
         change(&item)
         householdItems[index] = item
         householdSync?.updateHouseholdItem(item)
@@ -1038,7 +1099,7 @@ final class LifeStore {
     private static func householdCopy(of item: LifeItem) -> LifeItem {
         var copy = item
         copy.ownership = .shared
-        copy.assignee = nil
+        if item.chorePlan == nil { copy.assignee = nil }
         copy.softTime = nil
         copy.memoryID = nil
         copy.title = SharedItemPayload.title(item.title)

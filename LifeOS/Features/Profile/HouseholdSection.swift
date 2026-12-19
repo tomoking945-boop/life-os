@@ -124,7 +124,7 @@ private struct HouseholdDetail: View {
                     .font(LifeTypography.body)
                     .foregroundStyle(LifeColors.text)
                     .fixedSize(horizontal: false, vertical: true)
-                SettingsNote(text: "共有されるのは、あなたが「わが家で共有」を選んだ予定・ToDo・買い物・家計簿の支出だけです。今ある個人のデータは送信されません。家事などの共有は今後対応します。")
+                SettingsNote(text: "共有されるのは、あなたが「わが家で共有」を選んだ予定・ToDo・家事・買い物・家計簿の記録です。今ある個人のデータは送信されません。")
             }
 
             // 名前・共有する種類・削除・退出（2026-10-28）
@@ -215,7 +215,7 @@ struct CreateHouseholdView: View {
                 if kinds.isEmpty {
                     SettingsNote(text: "1つ以上選んでください。")
                 }
-                SettingsNote(text: "家事・保証書・リスト・メモの共有は、今後対応します。")
+                SettingsNote(text: "保証書・リスト・メモの共有は、今後対応します。")
             }
 
             VStack(alignment: .leading, spacing: LifeSpacing.xs) {
