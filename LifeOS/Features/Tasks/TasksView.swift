@@ -48,6 +48,7 @@ struct TasksView: View {
                     ShoppingSection(viewModel: shoppingViewModel)
                 } else {
                     if viewModel.segment == .chores {
+                        ChoreBalanceCard(model: viewModel)
                         LifeButton("家事を追加", systemImage: "plus") { viewModel.editChore() }
                     }
                     HStack {

@@ -96,6 +96,15 @@ final class TasksViewModel {
         }
     }
 
+    var balanceScope: ScopeFilter { showsScopeFilter ? scope : .mine }
+
+    func choreBalance(shared: Bool, period: ChorePeriod, previous: Bool = false) -> ChoreBalance {
+        let allowed = balanceScope.includes(shared ? .shared : .personal)
+        return ChoreBalance(items: allowed ? store.visibleItems(asOf: now) : [],
+                            scope: shared ? .shared : .mine, viewerIsOwner: store.choreViewerIsOwner,
+                            now: now, period: period, previous: previous, joined: store.choreJoinedAt)
+    }
+
     func choreDetail(_ item: LifeItem) -> String {
         var parts = [LifeFormatters.dateNoting(item.displayDate, now: now)]
         if item.showsTime { parts.append(LifeFormatters.time(item.displayDate)) }

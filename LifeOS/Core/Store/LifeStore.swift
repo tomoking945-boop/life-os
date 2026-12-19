@@ -19,7 +19,9 @@ final class LifeStore {
     var choreTemplates: [ChoreTemplate]
     private(set) var choreHouseholdSession = UUID()
     var choreViewerIsOwner = true
+    private(set) var pendingChoreIDs: Set<UUID> = []
     var chorePartnerJoined = false
+    var choreJoinedAt = Date.distantFuture
     /// 家事オートパイロットの今日の状態
     var autopilot: AutopilotDay?
     /// よく買うもの
@@ -336,7 +338,7 @@ final class LifeStore {
                     id: item.id, title: item.title, kind: item.kind.rawValue, date: item.date, hasTime: item.hasTime,
                     assignee: item.assignee?.rawValue, isCompleted: item.isCompleted, deferredTo: item.deferredTo,
                     droppedAt: item.droppedAt, softTime: item.softTime?.rawValue,
-                    eventColor: item.eventColor, scheduleKind: item.scheduleKind, chorePlan: item.chorePlan
+                    eventColor: item.eventColor, scheduleKind: item.scheduleKind, chorePlan: item.chorePlan, choreHistory: item.choreHistory
                 )
             },
             expenses: expenses.map { expense in
@@ -523,9 +525,25 @@ final class LifeStore {
     /// 完了を切り替える。暮らしメモリーから追加した項目なら、完了で「前回」の記録を残し、取り消しで記録を消す。
     /// わが家の共有項目なら、共有の保存先へ送る（2026-10-28）
     func toggleCompletion(of id: LifeItem.ID, at now: Date) {
+        if let i = householdItems.firstIndex(where: { $0.id == id && $0.chorePlan != nil }) {
+            let previous = householdItems[i].currentChore(at: now, viewerIsOwner: choreViewerIsOwner)
+            var item = previous
+            item.toggleChoreRecord(at: now, owner: choreViewerIsOwner)
+            householdItems[i] = item
+            householdSync?.updateChoreCompletion(item, previous: previous)
+            return
+        }
         if updateHouseholdItem(id, at: now, { $0.isCompleted.toggle() }) { return }
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        items[index] = items[index].currentChore(at: now, viewerIsOwner: true)
+        if items[index].chorePlan != nil {
+            var updated = items
+            updated[index] = updated[index].currentChore(at: now, viewerIsOwner: true)
+            updated[index].toggleChoreRecord(at: now, owner: true)
+            guard !persists || LocalStorage.save(snapshot(items: updated), to: Self.fileName) else { return }
+            items = updated
+            notifyItemObservers()
+            return
+        }
         items[index].isCompleted.toggle()
         let item = items[index]
         if let memoryID = item.memoryID, let memoryIndex = memories.firstIndex(where: { $0.id == memoryID }) {
@@ -905,6 +923,20 @@ final class LifeStore {
         sync.createHouseholdItem(shared, convertingLocal: convertingLocal)
     }
 
+    /// 開いたときと同じわが家・完了記録に対してだけ送る。
+    @discardableResult
+    func thankForChore(_ activity: ChoreActivity, session: UUID) -> Bool {
+        guard activity.shared, !activity.mine, session == choreHouseholdSession,
+              !pendingChoreIDs.contains(activity.itemID), chorePartnerJoined, activity.record.at >= choreJoinedAt, let sync = householdSync,
+              sync.canDeleteHouseholdItems, let i = householdItems.firstIndex(where: { $0.id == activity.itemID }),
+              var record = householdItems[i].choreHistory?[activity.key], record == activity.record,
+              record.owner != choreViewerIsOwner, !record.thanked else { return false }
+        record.thanked = true
+        householdItems[i].choreHistory?[activity.key] = record
+        sync.thankForChore(activity)
+        return true
+    }
+
     /// 保存先は作成時に決める。共有が使えない場合、個人用に振り替えない。
     func saveChore(_ draft: ChoreDraft, now: Date = LifeCalendar.now) -> String? {
         let current = combinedItems.first { $0.id == draft.id }
@@ -985,6 +1017,8 @@ final class LifeStore {
     /// Firestore から届いた一覧で、共有項目を入れ替える（自分の変更も相手の変更も、ここに1件ずつだけ）。
     /// サーバーで保存が確かめられた項目と同じ ID の端末の ToDo・買い物（共有へ変換したもの）は、ここで片付ける
     func applyHouseholdSnapshot(_ snapshots: [SharedItemSnapshot]) {
+        let pending = Set(snapshots.filter { !$0.isConfirmed && $0.item.chorePlan != nil }.map(\.item.id))
+        if pendingChoreIDs != pending { pendingChoreIDs = pending }
         lastHouseholdSnapshotIDs = Set(snapshots.map(\.item.id))
         // Build 17：「自分だけ」へ変えている途中の予定は、共有の一覧から外す（自分だけの予定の1件だけを画面に出す）
         let hidden = pendingPersonalConversions
@@ -1040,6 +1074,9 @@ final class LifeStore {
 
     /// 共有項目の表示を消す（退出・わが家の削除・サインアウトのとき）。端末の個人データは消さない
     func clearHouseholdItems() {
+        pendingChoreIDs = []
+        chorePartnerJoined = false
+        choreJoinedAt = .distantFuture
         choreHouseholdSession = UUID()
         // 送信待ちの表示を外す。共有の結果を受ける処理は、返事が来るまで残す。
         pendingHouseholdCreates = [:]

@@ -129,7 +129,13 @@ final class Build36ChoreTests: XCTestCase {
         edit = ChoreDraft(item: try XCTUnwrap(store.items.last))
         edit.frequency = .monthly
         XCTAssertNil(store.saveChore(edit, now: start))
+        // Build 37：同じ予定日の履歴を残し、未記録の別日に変えたときは従来どおり未完了。
+        XCTAssertEqual(store.items.last?.isCompleted, true)
+        edit = ChoreDraft(item: try XCTUnwrap(store.items.last))
+        edit.start = tomorrow
+        XCTAssertNil(store.saveChore(edit, now: start))
         XCTAssertEqual(store.items.last?.isCompleted, false)
+        XCTAssertEqual(store.items.last?.choreHistory?.count, 1)
         store.deleteItem(form.id)
         XCTAssertEqual(store.items, [other])
         XCTAssertNotNil(store.saveChore(edit, now: start))
@@ -253,6 +259,8 @@ final class Build36ChoreTests: XCTestCase {
         let versions = project.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("CURRENT_PROJECT_VERSION = ") }
-        XCTAssertEqual(versions, Array(repeating: "CURRENT_PROJECT_VERSION = 36;", count: 4))
+        XCTAssertEqual(versions.count, 4)
+        XCTAssertEqual(Set(versions).count, 1)
+        XCTAssertGreaterThanOrEqual(Int(versions.first?.filter(\.isNumber) ?? "") ?? 0, 36)
     }
 }

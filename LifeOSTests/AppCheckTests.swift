@@ -279,7 +279,8 @@ final class NoFirestoreWritesTests: XCTestCase {
         let collections = Self.matches(of: #"\.collection\("([^"]+)"\)"#, in: backend)
         // 2026-10-28（Build 9）：共有の状態の確認で、自分のメンバー文書を読む（members は読み取りだけ）
         XCTAssertEqual(Set(collections), ["groups", "items", "members"], "使うコレクション")
-        XCTAssertEqual(backend.components(separatedBy: ".collection(\"members\")").count - 1, 1, "members は確認の読み取りの1か所だけ")
+        XCTAssertEqual(backend.components(separatedBy: ".collection(\"members\")").count - 1, 2, "members は診断と家事の参加日時の読み取りだけ")
+        XCTAssertTrue(backend.contains(".collection(\"members\").addSnapshotListener"))
         XCTAssertTrue(backend.contains(".collection(\"members\").document(user.uid).getDocument(source: .server)"), "自分のメンバー文書を読むだけ（書かない）")
         XCTAssertFalse(backend.contains(".addDocument("), "文書の ID は項目の UUID（自動の ID で二重に作らない）")
         XCTAssertFalse(backend.contains("collectionGroup"), "グループをまたいで探さない")

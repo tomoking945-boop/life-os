@@ -158,7 +158,7 @@ enum PersonalBackupPlanner {
                 id: record.id, title: record.title, kind: kind, ownership: .personal, date: record.date,
                 hasTime: record.hasTime, assignee: record.assignee.flatMap(Assignee.init(rawValue:)), isCompleted: record.isCompleted,
                 deferredTo: record.deferredTo, droppedAt: record.droppedAt, softTime: record.softTime.flatMap(SoftTime.init(rawValue:)),
-                eventColor: record.eventColor, scheduleKind: record.scheduleKind, chorePlan: record.chorePlan
+                eventColor: record.eventColor, scheduleKind: record.scheduleKind, chorePlan: record.chorePlan, choreHistory: record.choreHistory
             ))
             plan.add(category)
         }

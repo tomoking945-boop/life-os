@@ -196,7 +196,11 @@ final class FirestoreCacheRepairTests: XCTestCase {
         }
         XCTAssertTrue(repair.contains("getDocuments(source: .cache)"), "端末の中だけを読む")
         let backend = try source("LifeOS/Core/Sharing/FirestoreSharedItemsBackend.swift")
-        XCTAssertEqual(backend.components(separatedBy: "FirestoreAccessGate.shared").count - 1, 5, "見張り・作成・変更・削除・確認")
+        XCTAssertEqual(backend.components(separatedBy: "FirestoreAccessGate.shared").count - 1, 6, "共有項目と参加日時の見張り・作成・変更・削除・確認")
+        let membership = try XCTUnwrap(backend.components(separatedBy: "func listenForChoreMembership(").last?
+            .components(separatedBy: "func listen(").first)
+        XCTAssertTrue(membership.contains("FirestoreAccessGate.shared.whenOpen"))
+        XCTAssertFalse(membership.contains("updateData("))
         let registry = try source("LifeOS/Core/Notifications/FirestoreDeviceRegistry.swift")
         XCTAssertEqual(registry.components(separatedBy: "FirestoreAccessGate.shared.waitUntilOpen()").count - 1, 2, "保存・削除")
         let app = try source("LifeOS/App/LifeOSApp.swift")

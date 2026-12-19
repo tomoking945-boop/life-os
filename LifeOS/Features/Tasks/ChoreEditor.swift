@@ -78,8 +78,17 @@ struct ChoreEditor: View {
                     VStack(alignment: .leading, spacing: 5) {
                         if draft.frequency == .monthly { Text("同じ日がない月は、月末に予定します。") }
                         if draft.frequency != .once { Text("次の予定日には新しい回に切り替わります。未完了の回は重ねて表示しません。") }
-                        if draft.original != nil { Text("開始日や繰り返しを変えると、完了と延期の状態がリセットされます。") }
+                        if draft.original != nil { Text("開始日や繰り返しを変えると延期は解除され、同じ予定日の完了記録は引き継ぎます。") }
                     }
+                }
+                Section {
+                    Picker("家事の負担", selection: $draft.effort) {
+                        Text("軽め・1 pt").tag(1)
+                        Text("ふつう・2 pt").tag(2)
+                        Text("重め・3 pt").tag(3)
+                    }
+                } footer: {
+                    Text("完了時のポイントで分担を振り返れます。変更しても過去のポイントはそのままです。")
                 }
                 Section {
                     if draft.original == nil && available {
@@ -145,7 +154,7 @@ struct ChoreEditor: View {
             .onChange(of: draft.frequency) { _, frequency in
                 if frequency == .once && draft.duty.alternating { draft.duty = .either }
             }
-            .confirmationDialog("この家事と今後の繰り返しを削除しますか？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            .confirmationDialog("この家事と今後の繰り返し、完了記録とありがとうを削除しますか？", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button(shared ? "わが家から削除" : "削除", role: .destructive) {
                     guard shared == store.isHouseholdItem(draft.id),
                           !shared || draft.householdSession == store.choreHouseholdSession else {

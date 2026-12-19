@@ -65,6 +65,7 @@ struct PersonalBackup: Codable, Equatable {
         var eventColor: CalendarEventColor? = nil
         var scheduleKind: CalendarScheduleKind? = nil
         var chorePlan: ChorePlan? = nil
+        var choreHistory: [String: ChoreCompletion]? = nil
     }
 
     /// 自分だけの支出
@@ -313,7 +314,12 @@ enum PersonalBackupValidator {
                       let plan = item.chorePlan, plan.duty == .owner, plan.isValid,
                       dateRange.contains(plan.start), plan.start <= item.date, item.assignee == Assignee.me.rawValue
                 else { return "自分の家事の設定" }
-            } else if !itemKinds.contains(kind) || item.chorePlan != nil { return "予定・ToDo・買い物の種類" }
+                if let log = item.choreHistory {
+                    guard log.count <= ChoreCompletion.limit, log.allSatisfy({ key, row in
+                        Int(key) != nil && row.owner && !row.thanked && (1...3).contains(row.points) && dateRange.contains(row.at)
+                    }) else { return "自分の家事の完了記録" }
+                }
+            } else if !itemKinds.contains(kind) || item.chorePlan != nil || item.choreHistory != nil { return "予定・ToDo・買い物の種類" }
             guard validTitle(item.title) else { return "予定・ToDo・買い物の名前" }
             guard dateRange.contains(item.date),
                   item.deferredTo.map(dateRange.contains) ?? true,

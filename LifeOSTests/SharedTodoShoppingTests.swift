@@ -49,7 +49,19 @@ final class FakeSharedServer {
         if deniesEverything { return .permissionDenied }
         if let memberUIDs, !memberUIDs.contains((data["updatedBy"] as? String) ?? "") { return .permissionDenied }
         guard var current = documents[id] else { return .other }
-        for (key, value) in data { current[key] = value }
+        for (key, value) in data {
+            let path = key.split(separator: ".").map(String.init)
+            if path.first == "choreLog", path.count >= 2 {
+                var log = current["choreLog"] as? [String: Any] ?? [:]
+                if path.count == 2 { log[path[1]] = nil }
+                else {
+                    var row = log[path[1]] as? [String: Any] ?? [:]
+                    row[path[2]] = value
+                    log[path[1]] = row
+                }
+                current["choreLog"] = log
+            } else { current[key] = value }
+        }
         documents[id] = current
         broadcast()
         return nil
@@ -197,6 +209,11 @@ final class FakeSharedItemsBackend: SharedItemsBackend {
     /// サーバーの文書の作成者（テストで、操作した本人の UID が入るかを確かめる）
     func createdBy(_ id: UUID) -> String? {
         server.createdBy(of: id)
+    }
+
+    func listenForChoreMembership(groupID: String, onChange: @escaping (Date?) -> Void) -> RepositoryObservation {
+        onChange(.distantPast)
+        return RepositoryObservation {}
     }
 
     private func resolve(_ fields: [String: SharedItemValue]) -> [String: Any] {

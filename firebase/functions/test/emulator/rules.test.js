@@ -514,6 +514,88 @@ describe('共有 ToDo・買い物（Build 7）', () => {
     return { ...item, kind: 'chore', choreStart: item.date, choreFrequency: 'weekly', choreDuty: 'ownerFirst' };
   }
 
+  async function balancePair() {
+    await setSharedKinds(['chore']);
+    const path = 'groups/' + GROUP + '/items/balance';
+    const a = doc(as('alice'), path);
+    const b = doc(as('bob'), path);
+    const initial = { ...chore('alice'), choreEffort: 3 };
+    await setDoc(a, initial);
+    const key = String(Math.floor((initial.date.toMillis() + 32400000) / 86400000));
+    const log = 'choreLog.' + key;
+    const by = uid => ({updatedBy:uid, updatedAt:serverTimestamp()});
+    const check = { ...by('bob'), isCompleted:true, choreLogKey:key, choreTrim:'',
+      [log+'.at']:serverTimestamp(), [log+'.points']:3, [log+'.owner']:false, [log+'.thanked']:false };
+    async function thanks() {
+      const row = (await getDoc(a)).data().choreLog[key];
+      return { ...by('alice'), choreLogKey:key, choreThanksFor:row.at.seconds, [log+'.thanked']:true };
+    }
+    return { a, b, check, key, log, by, thanks, initial, path };
+  }
+
+  it('Build 37：完了した人にだけ1回お礼を送れる。完了を取り消すと記録も消える', async () => {
+    const {a,b,check,key,log,by,thanks} = await balancePair();
+    await assertSucceeds(updateDoc(b,check));
+    await assertFails(updateDoc(b,check));
+    const thank = await thanks();
+    await assertFails(updateDoc(b,{...thank,...by('bob')}));
+    await assertFails(updateDoc(a,{...thank,choreThanksFor:1}));
+    await assertSucceeds(updateDoc(a,thank));
+    assert.equal((await getDoc(b)).data().choreLog[key].thanked,true);
+    await assertFails(updateDoc(a,{...thank,[log+'.thanked']:false}));
+    await assertFails(updateDoc(a,{...by('alice'),isCompleted:false}));
+    await assertSucceeds(updateDoc(b,{...by('bob'),choreLogKey:key,isCompleted:false,[log]:deleteField()}));
+    assert.deepEqual((await getDoc(a)).data().choreLog,{});
+    await assertFails(updateDoc(a,thank));
+  });
+
+  it('Build 37：代理完了のなりすまし・点数や日時の偽装・余分なデータを拒否', async () => {
+    const {b,check,log} = await balancePair();
+    for (const bad of [{[log+'.owner']:true},{[log+'.points']:1},{[log+'.at']:Timestamp.fromMillis(0)},
+      {[log+'.thanked']:true},{[log+'.note']:'x'},{choreLogKey:'12345'},{isCompleted:false},
+      {choreEffort:1}, {'choreLog.99999.owner':true}]) {
+      await assertFails(updateDoc(b,{...check,...bad}));
+    }
+    await assertSucceeds(updateDoc(b,check));
+  });
+
+  it('Build 37：共有の予定やToDoに履歴を付けられず家事でも作成時の実績は不可', async () => {
+    const {initial, key} = await balancePair();
+    const db=as('alice');
+    for (const fields of [{choreEffort:0},{choreEffort:4},{choreEffort:1.5},{choreLog:{}},{choreLogKey:key}]) {
+      await assertFails(setDoc(doc(db,'groups/'+GROUP+'/items/other'),{...initial,...fields}));
+    }
+    await assertFails(updateDoc(doc(db,'groups/'+GROUP+'/items/item-1'),{choreEffort:2,updatedAt:serverTimestamp(),updatedBy:'alice'}));
+  });
+
+  it('Build 37：他世帯は閲覧不可。お礼と同時に完了者やタイトルを書き換えられない',async()=>{
+    const {a,b,log,path,check,thanks,by}=await balancePair();
+    await updateDoc(b,check);
+    const thank=await thanks();
+    await assertFails(getDoc(doc(as('mallory'),path)));
+    await assertFails(updateDoc(doc(as('mallory'),path),{...thank,...by('mallory')}));
+    await assertFails(updateDoc(a,{...thank,title:'別の家事'}));
+    await assertFails(updateDoc(a,{...thank,[log+'.owner']:true}));
+    await assertFails(updateDoc(a,{...thank,[log+'.points']:2}));
+    await assertSucceeds(updateDoc(a,{...by('alice'),title:'新しい名前',choreEffort:1}));
+    await assertSucceeds(updateDoc(a,thank));
+  });
+
+  it('Build 37：次の回の完了後も前回へお礼を送れ、前回の完了を消せない',async()=>{
+    const {a,b,key,log,check,by,thanks,initial}=await balancePair();
+    await updateDoc(b,check);
+    const second=String(Number(key)+7);
+    const next='choreLog.'+second;
+    await assertSucceeds(updateDoc(a,{...by('alice'),date:Timestamp.fromMillis(initial.date.toMillis()+604800000),
+      choreLogKey:second,isCompleted:true,[next+'.at']:serverTimestamp(),[next+'.owner']:true,
+      [next+'.points']:3,[next+'.thanked']:false}));
+    await assertSucceeds(updateDoc(a,await thanks()));
+    await assertFails(updateDoc(a,{...by('alice'),choreLogKey:key,isCompleted:false,[log]:deleteField()}));
+    const state=(await getDoc(a)).data();
+    assert.equal(Object.keys(state.choreLog).length,2);
+    assert.equal(state.choreLog[second].thanked,false);
+  });
+
   it('Build 36：共有オンで作成し、相手が完了・担当変更・削除。オフでは新規だけを拒否', async () => {
     const path = 'groups/' + GROUP + '/items/laundry';
     const a = doc(as('alice'), path);

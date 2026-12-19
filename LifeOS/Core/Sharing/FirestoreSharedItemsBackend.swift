@@ -18,6 +18,21 @@ final class FirestoreSharedItemsBackend: SharedItemsBackend {
         db.collection("groups").document(groupID).collection("items")
     }
 
+    // 2人がそろった日時だけを渡す。メンバー交代前の記録は分担に含めない。
+    func listenForChoreMembership(groupID: String, onChange: @escaping (Date?) -> Void) -> RepositoryObservation {
+        let holder = ListenerHolder()
+        FirestoreAccessGate.shared.whenOpen { [weak self] in
+            guard let self else { return }
+            holder.attach {
+                self.db.collection("groups").document(groupID).collection("members").addSnapshotListener { snapshot, _ in
+                    let dates = snapshot?.documents.compactMap { ($0.data()["joinedAt"] as? Timestamp)?.dateValue() } ?? []
+                    onChange(dates.count == 2 ? dates.max() : nil)
+                }
+            }
+        }
+        return RepositoryObservation { holder.cancel() }
+    }
+
     func listen(groupID: String, onChange: @escaping ([SharedItemSnapshot]) -> Void, onError: @escaping (SharedItemsFailure) -> Void) -> RepositoryObservation {
         // 端末の中の Firestore の片付け（FirestoreLocalCacheRepair）が終わってから見張りを始める（2026-10-31）
         let holder = ListenerHolder()
@@ -40,7 +55,7 @@ final class FirestoreSharedItemsBackend: SharedItemsBackend {
             // UID は画面・ログ・端末の保存へ渡さない
             let currentUID = Auth.auth().currentUser?.uid
             let result = snapshot.documents.compactMap { document -> SharedItemSnapshot? in
-                let data = document.data()
+                let data = document.data(with: .estimate)
                 guard let item = SharedItemPayload.item(documentID: document.documentID, data: Self.plain(data)) else {
                     return nil
                 }
@@ -99,7 +114,9 @@ final class FirestoreSharedItemsBackend: SharedItemsBackend {
             case .bool(let flag): data[key] = flag
             case .int(let number): data[key] = number
             case .date(let date): data[key] = Timestamp(date: date)
-            case .null: data[key] = NSNull()
+            case .null:
+                if key.hasPrefix("choreLog.") { data[key] = FieldValue.delete() }
+                else { data[key] = NSNull() }
             case .serverTimestamp: data[key] = FieldValue.serverTimestamp()
             case .currentUser: data[key] = uid
             }
@@ -113,6 +130,8 @@ final class FirestoreSharedItemsBackend: SharedItemsBackend {
         for (key, value) in data {
             if let timestamp = value as? Timestamp {
                 result[key] = timestamp.dateValue()
+            } else if let nested = value as? [String: Any] {
+                result[key] = plain(nested)
             } else {
                 result[key] = value
             }

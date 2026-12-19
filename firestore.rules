@@ -128,6 +128,7 @@ service cloud.firestore {
         // Build 36：既存の家事に設定を捏造せず、新規の家事には3項目すべてを要求する。
         function validChore(data) {
           return data.kind == 'chore'
+            && data.get('choreEffort', 2) is int && data.get('choreEffort', 2) in [1, 2, 3]
             && data.choreStart is timestamp && data.choreStart <= data.date
             && data.choreFrequency in ['once', 'daily', 'weekly', 'fortnightly', 'monthly']
             && data.choreDuty in ['owner', 'member', 'either', 'ownerFirst', 'memberFirst']
@@ -136,11 +137,66 @@ service cloud.firestore {
             && data.title.trim().size() > 0;
         }
 
+        // Build 37。完了した日の集計はサーバー時刻。予定日のキーは2人共通の日本時間。
+        function occurrence(data) {
+          return string(int((data.date.toMillis() + 32400000) / 86400000));
+        }
+        function addCompletion(old, log, key, data, member) {
+          let row = log[key];
+          let trim = data.get('choreTrim', '');
+          return data.isCompleted && key == occurrence(data)
+            && (!resource.data.isCompleted || key != occurrence(resource.data))
+            && data.diff(resource.data).affectedKeys().hasOnly(
+              ['choreLog', 'choreLogKey', 'choreTrim', 'date', 'isCompleted', 'deferredTo', 'droppedAt', 'updatedAt', 'updatedBy'])
+            && row is map && row.keys().hasOnly(['at','owner','points','thanked'])
+            && row.at == request.time && row.owner == (member.role == 'owner')
+            && row.points is int && row.points == data.get('choreEffort', 2) && row.thanked == false
+            && log.diff(old).changedKeys().size() == 0
+            && log.diff(old).addedKeys().hasOnly([key])
+            && ((trim == '' && log.diff(old).removedKeys().size() == 0)
+                || (old.size() == 120 && trim in old && !(trim in log)
+                    && old[trim].at < request.time - duration.value(63, 'd')
+                    && log.diff(old).removedKeys().hasOnly([trim])));
+        }
+        function thankCompletion(old, log, key, data, member) {
+          let before = old[key];
+          let after = log[key];
+          return data.diff(resource.data).affectedKeys().hasOnly(
+              ['choreLog', 'choreLogKey', 'choreThanksFor', 'updatedAt', 'updatedBy'])
+            && log.diff(old).affectedKeys().hasOnly([key])
+            && after.diff(before).affectedKeys().hasOnly(['thanked'])
+            && before.thanked == false && after.thanked == true
+            && before.owner != (member.role == 'owner') && member.joinedAt <= before.at
+            && data.choreThanksFor is int && data.choreThanksFor == int(before.at.toMillis() / 1000);
+        }
+        function changeLog(data) {
+          let old = resource.data.get('choreLog', {});
+          let log = data.choreLog;
+          let key = data.choreLogKey;
+          let member = get(memberPath(groupID, request.auth.uid)).data;
+          return log is map && log.size() <= 120 && key is string && key.matches('^-?[0-9]{1,8}$')
+            && member.role in ['owner','member']
+            && ((!(key in old) && key in log && addCompletion(old, log, key, data, member))
+              || (key in old && key in log && thankCompletion(old, log, key, data, member))
+              || (key in old && !(key in log) && resource.data.isCompleted && !data.isCompleted
+                && key == occurrence(resource.data) && key == occurrence(data)
+                && log.diff(old).affectedKeys().hasOnly([key])
+                && data.diff(resource.data).affectedKeys().hasOnly(
+                  ['choreLog', 'choreLogKey', 'isCompleted', 'deferredTo', 'droppedAt', 'updatedAt', 'updatedBy'])));
+        }
+        function validLogUpdate(data) {
+          let changed = data.diff(resource.data).affectedKeys();
+          return (!changed.hasAny(['choreLog', 'choreLogKey', 'choreTrim', 'choreThanksFor'])
+              && (!(occurrence(data) in resource.data.get('choreLog', {})) || data.isCompleted))
+            || (changed.hasAny(['choreLog']) && changeLog(data));
+        }
+
         function validItem(data) {
           return data.keys().hasOnly([
               'schemaVersion', 'title', 'kind', 'date', 'hasTime', 'assigneeUID', 'isCompleted',
               'deferredTo', 'droppedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'eventColor', 'scheduleKind',
-              'choreStart', 'choreFrequency', 'choreDuty'
+              'choreStart', 'choreFrequency', 'choreDuty', 'choreEffort',
+              'choreLog', 'choreLogKey', 'choreTrim', 'choreThanksFor'
             ])
             && data.keys().hasAll([
               'title', 'kind', 'date', 'hasTime', 'isCompleted', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
@@ -148,7 +204,7 @@ service cloud.firestore {
             && (!('schemaVersion' in data) || data.schemaVersion == 1)
             && isShortText(data.title, 200)
             && data.kind in ['event', 'todo', 'chore', 'shopping']
-            && (!data.keys().hasAny(['choreStart', 'choreFrequency', 'choreDuty']) || validChore(data))
+            && (!data.keys().hasAny(['choreStart', 'choreFrequency', 'choreDuty', 'choreEffort', 'choreLog', 'choreLogKey', 'choreTrim', 'choreThanksFor']) || validChore(data))
             && data.date is timestamp
             && data.hasTime is bool
             && data.isCompleted is bool
@@ -184,6 +240,7 @@ service cloud.firestore {
         // （予定は Build 14 から。わが家の設定で「予定」がオンのときだけ）
         allow create: if isMember(groupID)
           && validItem(request.resource.data)
+          && !request.resource.data.keys().hasAny(['choreLog','choreLogKey','choreTrim','choreThanksFor'])
           && (request.resource.data.kind in ['event', 'todo', 'shopping']
               || (request.resource.data.kind == 'chore' && validChore(request.resource.data)))
           && kindIsEnabled(request.resource.data.kind)
@@ -197,6 +254,7 @@ service cloud.firestore {
         allow update: if isMember(groupID)
           && validItem(request.resource.data)
           && request.resource.data.kind == resource.data.kind
+          && (resource.data.kind != 'chore' || validLogUpdate(request.resource.data))
           && (!('choreStart' in resource.data) || 'choreStart' in request.resource.data)
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt

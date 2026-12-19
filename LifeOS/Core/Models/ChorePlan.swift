@@ -48,8 +48,9 @@ struct ChorePlan: Hashable, Codable {
     var start: Date
     var frequency: ChoreFrequency
     var duty: ChoreDuty
+    var effort: Int? = nil
 
-    var isValid: Bool { frequency != .once || !duty.alternating }
+    var isValid: Bool { (1...3).contains(effort ?? 2) && (frequency != .once || !duty.alternating) }
 
     /// 31日始まりなら2月は末日、3月は31日。前回の補正日を次の基準にしない。
     func date(at index: Int) -> Date? {
@@ -86,7 +87,7 @@ extension LifeItem {
         // 延期先の日までは一つの家事として扱い、同じ日に二重に出さない。
         if let due = plan.date(at: index), LifeCalendar.startOfDay(due) > max(date, displayDate) {
             result.date = due
-            result.isCompleted = false
+            result.isCompleted = choreHistory?[ChoreCompletion.key(due)] != nil
             result.deferredTo = nil
             result.droppedAt = nil
         }
@@ -121,6 +122,7 @@ struct ChoreDraft: Identifiable {
     var duty: ChoreDuty
     var destination: SaveDestination
     var hasTime: Bool
+    var effort: Int
 
     init(item: LifeItem? = nil, now: Date = LifeCalendar.now, householdSession: UUID? = nil) {
         self.householdSession = householdSession
@@ -132,6 +134,7 @@ struct ChoreDraft: Identifiable {
         duty = item?.chorePlan?.duty ?? .owner
         destination = item?.ownership == .shared ? .household : .personal
         hasTime = item?.hasTime ?? false
+        effort = item?.chorePoints ?? 2
     }
 
     var name: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -141,7 +144,7 @@ struct ChoreDraft: Identifiable {
         guard validName else { return nil }
         let personal = destination == .personal
         let date = hasTime ? start : LifeCalendar.startOfDay(start)
-        let plan = ChorePlan(start: date, frequency: frequency, duty: personal ? .owner : duty)
+        let plan = ChorePlan(start: date, frequency: frequency, duty: personal ? .owner : duty, effort: effort)
         guard plan.isValid else { return nil }
         var item = current ?? LifeItem(id: id, title: name, kind: .chore,
                                       ownership: personal ? .personal : .shared, date: date)
@@ -156,6 +159,10 @@ struct ChoreDraft: Identifiable {
         item.title = name
         item.hasTime = hasTime
         item.chorePlan = plan
-        return item.currentChore(at: now, viewerIsOwner: viewerIsOwner)
+        var projected = item.currentChore(at: now, viewerIsOwner: viewerIsOwner)
+        if projected.choreHistory?[ChoreCompletion.key(projected.date)] != nil {
+            projected.isCompleted = true
+        }
+        return projected
     }
 }

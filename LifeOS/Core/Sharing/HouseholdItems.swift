@@ -89,6 +89,7 @@ enum SharedItemPayload {
             fields["choreStart"] = .date(plan.start)
             fields["choreFrequency"] = .string(plan.frequency.rawValue)
             fields["choreDuty"] = .string(plan.duty.rawValue)
+            if let effort = plan.effort { fields["choreEffort"] = .int(effort) }
         }
         addCalendarFields(from: item, to: &fields)
         return fields
@@ -111,6 +112,7 @@ enum SharedItemPayload {
             fields["choreStart"] = .date(plan.start)
             fields["choreFrequency"] = .string(plan.frequency.rawValue)
             fields["choreDuty"] = .string(plan.duty.rawValue)
+            if let effort = plan.effort { fields["choreEffort"] = .int(effort) }
         }
         addCalendarFields(from: item, to: &fields)
         return fields
@@ -148,7 +150,7 @@ enum SharedItemPayload {
             guard let start = data["choreStart"] as? Date,
                   let frequency = (data["choreFrequency"] as? String).flatMap(ChoreFrequency.init(rawValue:)),
                   let duty = (data["choreDuty"] as? String).flatMap(ChoreDuty.init(rawValue:)) else { return nil }
-            plan = ChorePlan(start: start, frequency: frequency, duty: duty)
+            plan = ChorePlan(start: start, frequency: frequency, duty: duty, effort: data["choreEffort"] as? Int)
             guard plan?.isValid == true else { return nil }
         }
         return LifeItem(
@@ -164,7 +166,7 @@ enum SharedItemPayload {
             droppedAt: data["droppedAt"] as? Date,
             eventColor: kind == .event ? (data["eventColor"] as? String).flatMap(CalendarEventColor.init(rawValue:)) : nil,
             scheduleKind: kind == .event ? (data["scheduleKind"] as? String).flatMap(CalendarScheduleKind.init(rawValue:)) : nil,
-            chorePlan: plan
+            chorePlan: plan, choreHistory: plan == nil ? nil : ChoreCompletion.parse(data["choreLog"])
         )
     }
 }
@@ -305,6 +307,7 @@ struct SharedSyncCheck: Equatable {
 
 /// 共有項目の保存先（Firestore）。オフラインのときは Firestore が端末にためて、つながったら送る
 protocol SharedItemsBackend: AnyObject {
+    func listenForChoreMembership(groupID: String, onChange: @escaping (Date?) -> Void) -> RepositoryObservation
     /// groups/{groupID}/items を見張る。変わるたびに一覧で呼ぶ（自分の送信待ちの変更も含む）
     func listen(groupID: String, onChange: @escaping ([SharedItemSnapshot]) -> Void, onError: @escaping (SharedItemsFailure) -> Void) -> RepositoryObservation
     /// 作る（文書の ID は項目の UUID）。completion はサーバーが受け付けた・断ったとき（オフラインのあいだは呼ばれない）
@@ -316,6 +319,10 @@ protocol SharedItemsBackend: AnyObject {
 }
 
 extension SharedItemsBackend {
+    func listenForChoreMembership(groupID: String, onChange: @escaping (Date?) -> Void) -> RepositoryObservation {
+        onChange(nil)
+        return RepositoryObservation {}
+    }
     func diagnose(groupID: String) async -> SharedSyncCheck { .notAvailable }
 }
 
@@ -362,6 +369,8 @@ enum EventSaveOutcome: Equatable {
 
 /// LifeStore から共有項目の保存を頼む先
 protocol HouseholdItemSyncing: AnyObject {
+    func updateChoreCompletion(_ item: LifeItem, previous: LifeItem)
+    func thankForChore(_ activity: ChoreActivity)
     /// すでにある共有項目を消せるか（わが家に参加していれば。種類の設定は見ない。Build 17）
     var canDeleteHouseholdItems: Bool { get }
     /// 共有の予定を「自分だけ」に変えるため、共有項目を1回消す。結果は LifeStore へ返す（Build 17）
@@ -403,6 +412,7 @@ final class SharedItemsService: HouseholdItemSyncing {
 
     @ObservationIgnored private let backend: SharedItemsBackend?
     @ObservationIgnored private weak var store: LifeStore?
+    @ObservationIgnored private var choreMembership: RepositoryObservation?
     @ObservationIgnored private var observation: RepositoryObservation?
     /// 確認用の回数（2026-10-28 Build 10）：見張りを始めた回数。見張りは常に最大1つ（activeListenerCount）
     @ObservationIgnored private(set) var listenStartCount = 0
@@ -430,7 +440,6 @@ final class SharedItemsService: HouseholdItemSyncing {
     func apply(household: HouseholdSummary?) {
         // 同じ値なら書き込まない（書くたびに、読んでいる画面が描き直されるため。2026-10-28 Build 10）
         store?.choreViewerIsOwner = household?.isOwner ?? true
-        store?.chorePartnerJoined = household?.isFull ?? false
         let kinds = (household?.sharedKinds ?? []).filter(\.isSyncSupported)
         let newKinds = Set(kinds.compactMap { LifeItemKind(rawValue: $0.rawValue) })
         if enabledKinds != newKinds { enabledKinds = newKinds }
@@ -442,6 +451,8 @@ final class SharedItemsService: HouseholdItemSyncing {
         // わが家が変わった・抜けた：前の見張りをやめ、共有項目の表示だけを消す（端末の個人データは消さない）
         observation?.cancel()
         observation = nil
+        choreMembership?.cancel()
+        choreMembership = nil
         groupID = newGroupID
         store?.clearHouseholdItems()
         guard let backend, let newGroupID else {
@@ -449,6 +460,11 @@ final class SharedItemsService: HouseholdItemSyncing {
             return
         }
         status = .connecting
+        choreMembership = backend.listenForChoreMembership(groupID: newGroupID) { [weak self] joined in
+            guard let self, self.groupID == newGroupID else { return }
+            self.store?.choreJoinedAt = joined ?? .distantFuture
+            self.store?.chorePartnerJoined = joined != nil
+        }
         listenStartCount += 1
         observation = backend.listen(groupID: newGroupID, onChange: { [weak self] snapshots in
             guard let self, self.groupID == newGroupID else { return }
@@ -529,10 +545,50 @@ final class SharedItemsService: HouseholdItemSyncing {
         notice = keptPersonal ? failure.fallbackNotice : "\(LifeFormatters.dateWithYear(item.date))の予定を共有できませんでした（\(failure.reason)）。"
     }
 
+    func updateChoreCompletion(_ item: LifeItem, previous: LifeItem) {
+        let key = ChoreCompletion.key(item.date)
+        var fields: [String: SharedItemValue] = [
+            "date": .date(item.date), "isCompleted": .bool(item.isCompleted),
+            "deferredTo": item.deferredTo.map(SharedItemValue.date) ?? .null,
+            "droppedAt": item.droppedAt.map(SharedItemValue.date) ?? .null,
+            "updatedBy": .currentUser, "updatedAt": .serverTimestamp
+        ]
+        if previous.choreHistory?[key] != item.choreHistory?[key] {
+            fields["choreLogKey"] = .string(key)
+            let path = "choreLog." + key
+            if let entry = item.choreHistory?[key] {
+                fields[path + ".at"] = .serverTimestamp
+                fields[path + ".owner"] = .bool(entry.owner)
+                fields[path + ".points"] = .int(entry.points)
+                fields[path + ".thanked"] = .bool(false)
+                let removed = previous.choreHistory?.keys.first { item.choreHistory?[$0] == nil }
+                fields["choreTrim"] = .string(removed ?? "")
+                if let removed { fields["choreLog." + removed] = .null }
+            } else {
+                fields[path] = .null
+            }
+        }
+        sendItemUpdate(item.id, fields: fields)
+    }
+
+    func thankForChore(_ activity: ChoreActivity) {
+        sendItemUpdate(activity.itemID, fields: [
+            "choreLogKey": .string(activity.key),
+            "choreLog." + activity.key + ".thanked": .bool(true),
+            "choreThanksFor": .int(Int(activity.record.at.timeIntervalSince1970)),
+            "updatedBy": .currentUser, "updatedAt": .serverTimestamp
+        ])
+    }
+
     func updateHouseholdItem(_ item: LifeItem) {
-        guard let backend, let groupID, let fields = SharedItemPayload.updateFields(for: item) else { return }
-        backend.update(groupID: groupID, id: item.id, fields: fields) { [weak self] failure in
-            guard let failure else { return }
+        guard let fields = SharedItemPayload.updateFields(for: item) else { return }
+        sendItemUpdate(item.id, fields: fields)
+    }
+
+    private func sendItemUpdate(_ id: UUID, fields: [String: SharedItemValue]) {
+        guard let backend, let groupID else { return }
+        backend.update(groupID: groupID, id: id, fields: fields) { [weak self] failure in
+            guard self?.groupID == groupID, let failure else { return }
             self?.lastFailure = failure
             self?.notice = "共有の変更を保存できませんでした（\(failure.reason)）。"
         }
