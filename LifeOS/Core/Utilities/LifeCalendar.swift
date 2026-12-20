@@ -1,6 +1,6 @@
 import Foundation
 
-/// 月表示で左端に置く曜日。アプリ内の集計に使う暦はそのまま使う。
+/// カレンダーの月表示と週表示を始める曜日。アプリ内の集計に使う暦はそのまま使う。
 enum CalendarWeekStart: String, CaseIterable {
     case sunday
     case monday

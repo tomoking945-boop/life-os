@@ -137,6 +137,24 @@ struct CalendarDayCell: Identifiable, Hashable {
     let date: Date?
 }
 
+enum CalendarDisplayMode: CaseIterable {
+    case month
+    case week
+
+    var title: String {
+        switch self {
+        case .month: return "月"
+        case .week: return "週"
+        }
+    }
+}
+
+struct CalendarWeekDay: Identifiable {
+    let date: Date
+    let events: [LifeItem]
+    var id: Date { date }
+}
+
 @Observable
 final class CalendarViewModel {
     private let store: LifeStore
@@ -146,6 +164,15 @@ final class CalendarViewModel {
 
     var displayedMonth: Date
     var selectedDate: Date
+    var displayMode: CalendarDisplayMode = .month {
+        didSet {
+            // 月を移動して日付を選び直していなければ、表示中の月の最初の週を開く。
+            if oldValue != displayMode, displayMode == .week,
+               LifeCalendar.startOfMonth(selectedDate) != displayedMonth {
+                showDay(displayedMonth)
+            }
+        }
+    }
     /// 選んだ日から予定を追加するシートの下書き（開いていなければ nil。Build 12）
     var eventDraft: NewEventDraft?
     /// 編集中の既存予定（Build 15）。追加とは別に持つ。Build 17 から保存先も変えられる
@@ -196,8 +223,7 @@ final class CalendarViewModel {
 
     func dayCells(in month: Date) -> [CalendarDayCell] {
         let start = LifeCalendar.startOfMonth(month)
-        let weekday = calendar.component(.weekday, from: start)
-        let leadingBlanks = (weekday - weekStart.firstWeekday + 7) % 7
+        let leadingBlanks = weekdayOffset(for: start)
         let dayCount = calendar.range(of: .day, in: .month, for: start)?.count ?? 0
 
         let blanks = (0..<leadingBlanks).map { CalendarDayCell(id: -($0 + 1), date: nil) }
@@ -208,6 +234,50 @@ final class CalendarViewModel {
             )
         }
         return blanks + days
+    }
+
+    // MARK: - 週表示
+
+    private func weekdayOffset(for date: Date) -> Int {
+        (calendar.component(.weekday, from: date) - weekStart.firstWeekday + 7) % 7
+    }
+
+    private var weekDates: [Date] {
+        let day = LifeCalendar.startOfDay(selectedDate)
+        guard let start = calendar.date(byAdding: .day, value: -weekdayOffset(for: day), to: day) else { return [] }
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    var weekTitle: String {
+        let dates = weekDates
+        guard let first = dates.first, let last = dates.last else { return "" }
+        let year = calendar.component(.year, from: first)
+        if year != calendar.component(.year, from: last) {
+            return LifeFormatters.dateWithYear(first) + " 〜 " + LifeFormatters.dateWithYear(last)
+        }
+        return "\(year)年 " + LifeFormatters.shortDate(first) + " 〜 " + LifeFormatters.shortDate(last)
+    }
+
+    /// 週の一覧には予定だけを出す。その日の詳しい一覧は、従来どおりToDoなども表示する。
+    var weekDays: [CalendarWeekDay] {
+        let scope = appState.effectiveScope
+        return weekDates.map { date in
+            let events = store.items(on: date, scope: scope).filter { $0.kind == .event }
+            return CalendarWeekDay(date: date, events: events)
+        }
+    }
+
+    func showPreviousWeek() {
+        moveWeek(by: -1)
+    }
+
+    func showNextWeek() {
+        moveWeek(by: 1)
+    }
+
+    private func moveWeek(by offset: Int) {
+        guard let target = calendar.date(byAdding: .day, value: 7 * offset, to: selectedDate) else { return }
+        showDay(target)
     }
 
     func dayNumber(of date: Date) -> Int {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// カレンダー（月表示）。日付をタップすると下部にその日の項目を表示する。
-/// 週表示は初期版では不要（仕様どおり未実装）。
+/// 週表示では、勤務や共有の予定を日ごとに確認できる。
 /// Calm Future 第4段階：時間帯の背景・セリフ体の見出し・カテゴリー色の点・細い線で区切るその日の一覧。
 struct CalendarView: View {
     @State private var viewModel: CalendarViewModel
@@ -26,7 +26,12 @@ struct CalendarView: View {
 
     var body: some View {
         ScrollViewReader { scroll in
-            calendarContent
+            calendarContent { date in
+                viewModel.showDay(date)
+                withLifeAnimation(LifeMotion.quick, reduceMotion: reduceMotion) {
+                    scroll.scrollTo("calendar.selectedDay", anchor: .top)
+                }
+            }
                 .sheet(isPresented: $isEventSearchPresented, onDismiss: {
                     guard let date = searchDestination else { return }
                     searchDestination = nil
@@ -139,7 +144,7 @@ struct CalendarView: View {
         }
     }
 
-    private var calendarContent: some View {
+    private func calendarContent(onSelectWeekDay: @escaping (Date) -> Void) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: LifeSpacing.sectionGap) {
                 LifeScreenHeader(eyebrow: "CALENDAR", title: "カレンダー") {
@@ -162,8 +167,23 @@ struct CalendarView: View {
                 }
 
                 VStack(alignment: .trailing, spacing: LifeSpacing.xs) {
-                    CalendarWeekStartPicker(selection: $viewModel.weekStart)
-                    monthCard
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            calendarDisplayPicker
+                            Spacer(minLength: LifeSpacing.sm)
+                            CalendarWeekStartPicker(selection: $viewModel.weekStart)
+                        }
+                        VStack(alignment: .trailing, spacing: 0) {
+                            calendarDisplayPicker.frame(maxWidth: .infinity, alignment: .leading)
+                            CalendarWeekStartPicker(selection: $viewModel.weekStart)
+                        }
+                    }
+                    switch viewModel.displayMode {
+                    case .month:
+                        monthCard
+                    case .week:
+                        CalendarWeekView(viewModel: viewModel, onSelectDay: onSelectWeekDay)
+                    }
                 }
                 monthlyShiftActions
                 selectedDaySection
@@ -172,6 +192,11 @@ struct CalendarView: View {
             .padding(.horizontal, LifeSpacing.screenHorizontal)
             .padding(.vertical, LifeSpacing.screenVertical)
         }
+    }
+
+    private var calendarDisplayPicker: some View {
+        LifeSegmentControl(CalendarDisplayMode.allCases, selection: $viewModel.displayMode) { $0.title }
+            .accessibilityIdentifier("calendar.displayMode")
     }
 
     private var monthlyShiftActions: some View {
