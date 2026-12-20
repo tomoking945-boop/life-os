@@ -423,6 +423,7 @@
 		A1B2C3D4E5F600000000000C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				DEVELOPMENT_TEAM = A8D9YY866R;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
@@ -456,6 +457,7 @@
 		A1B2C3D4E5F600000000000D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				DEVELOPMENT_TEAM = A8D9YY866R;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
@@ -528,6 +530,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = B38000000000000000000008 /* TodayWidget.xcconfig */;
 			buildSettings = {
+				DEVELOPMENT_TEAM = A8D9YY866R;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tomoking945boop.lifeos.today-widget;
 			};
 			name = Debug;
@@ -536,6 +539,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = B38000000000000000000008 /* TodayWidget.xcconfig */;
 			buildSettings = {
+				DEVELOPMENT_TEAM = A8D9YY866R;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tomoking945boop.lifeos.today-widget;
 			};
 			name = Release;
