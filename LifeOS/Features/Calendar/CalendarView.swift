@@ -161,7 +161,10 @@ struct CalendarView: View {
                     LifeSegmentControl(ScopeFilter.allCases, selection: $viewModel.scope) { $0.title }
                 }
 
-                monthCard
+                VStack(alignment: .trailing, spacing: LifeSpacing.xs) {
+                    CalendarWeekStartPicker(selection: $viewModel.weekStart)
+                    monthCard
+                }
                 monthlyShiftActions
                 selectedDaySection
                     .id("calendar.selectedDay")

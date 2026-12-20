@@ -180,10 +180,15 @@ final class CalendarViewModel {
 
     var monthTitle: String { LifeFormatters.month(displayedMonth) }
 
+    var weekStart: CalendarWeekStart {
+        get { appState.calendarWeekStart }
+        set { appState.setCalendarWeekStart(newValue) }
+    }
+
     /// 曜日の見出し（日 月 火 …）
     var weekdaySymbols: [String] {
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
-        let offset = calendar.firstWeekday - 1
+        let offset = weekStart.firstWeekday - 1
         return Array(symbols[offset...] + symbols[..<offset])
     }
 
@@ -192,7 +197,7 @@ final class CalendarViewModel {
     func dayCells(in month: Date) -> [CalendarDayCell] {
         let start = LifeCalendar.startOfMonth(month)
         let weekday = calendar.component(.weekday, from: start)
-        let leadingBlanks = (weekday - calendar.firstWeekday + 7) % 7
+        let leadingBlanks = (weekday - weekStart.firstWeekday + 7) % 7
         let dayCount = calendar.range(of: .day, in: .month, for: start)?.count ?? 0
 
         let blanks = (0..<leadingBlanks).map { CalendarDayCell(id: -($0 + 1), date: nil) }

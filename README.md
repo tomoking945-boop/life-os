@@ -64,6 +64,7 @@
 - [家事の繰り返しと担当・交代制（Build 36）](docs/BUILD_36_RECURRING_HOUSEHOLD_CHORES.md)
 - [家事の分担と「ありがとう」（Build 37）](docs/BUILD_37_CHORE_BALANCE_AND_THANKS.md)
 - [「今日」のホーム画面ウィジェット（Build 38）](docs/BUILD_38_TODAY_WIDGET.md)
+- [カレンダーの週の始まり（Build 39）](docs/BUILD_39_CALENDAR_WEEK_START.md)
 
 ## UIプロトタイプの動かし方
 

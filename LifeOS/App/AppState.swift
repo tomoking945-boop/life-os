@@ -169,6 +169,13 @@ final class AppState {
     var appearanceMode: LifeAppearanceMode = .system
     /// Premium で選んだテーマ（Free に戻しても選んだものは覚えておく）
     var selectedTheme: LifeTheme = .forest
+    private(set) var calendarWeekStart: CalendarWeekStart = .sunday
+
+    func setCalendarWeekStart(_ value: CalendarWeekStart) {
+        guard calendarWeekStart != value else { return }
+        calendarWeekStart = value
+        save()
+    }
 
     /// 実際に使うテーマ。テーマは Premium の機能なので、Free のときは Forest
     var effectiveTheme: LifeTheme {
@@ -204,6 +211,7 @@ final class AppState {
         /// テーマとダークモード（2026-10-08）で追加。以前の保存データには無いため Optional
         var appearanceMode: LifeAppearanceMode?
         var selectedTheme: LifeTheme?
+        var calendarWeekStart: String?
         /// はじめての設定（2026-10-09）で追加。以前の保存データには無いため Optional（無ければ完了済みとして扱う）
         var hasCompletedOnboarding: Bool?
         var onboardingProgress: OnboardingProgress?
@@ -228,6 +236,7 @@ final class AppState {
             state.partnerJoined = settings.partnerJoined ?? true
             state.appearanceMode = settings.appearanceMode ?? .system
             state.selectedTheme = settings.selectedTheme ?? .forest
+            state.calendarWeekStart = settings.calendarWeekStart.flatMap(CalendarWeekStart.init(rawValue:)) ?? .sunday
             state.hasCompletedOnboarding = settings.hasCompletedOnboarding ?? true
             state.onboardingProgress = settings.onboardingProgress
             state.lastTaskCelebrationDay = settings.lastTaskCelebrationDay
@@ -256,6 +265,7 @@ final class AppState {
                 partnerJoined: partnerJoined,
                 appearanceMode: appearanceMode,
                 selectedTheme: selectedTheme,
+                calendarWeekStart: calendarWeekStart.rawValue,
                 hasCompletedOnboarding: hasCompletedOnboarding,
                 onboardingProgress: onboardingProgress,
                 lastTaskCelebrationDay: lastTaskCelebrationDay

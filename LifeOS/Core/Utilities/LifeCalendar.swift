@@ -1,5 +1,25 @@
 import Foundation
 
+/// 月表示で左端に置く曜日。アプリ内の集計に使う暦はそのまま使う。
+enum CalendarWeekStart: String, CaseIterable {
+    case sunday
+    case monday
+
+    var label: String {
+        switch self {
+        case .sunday: return "日曜始まり"
+        case .monday: return "月曜始まり"
+        }
+    }
+
+    var firstWeekday: Int {
+        switch self {
+        case .sunday: return 1
+        case .monday: return 2
+        }
+    }
+}
+
 /// アプリ全体で使う暦と「現在時刻」
 enum LifeCalendar {
     /// 日本語・グレゴリオ暦・日曜始まり
