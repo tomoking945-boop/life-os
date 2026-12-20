@@ -15,6 +15,7 @@ enum TodayRoute: Hashable {
 struct TodayView: View {
     @State private var viewModel: TodayViewModel
     @State private var celebrationCount = 0
+    @State private var editingItem: LifeItem?
     @Environment(AppState.self) private var appState
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -133,6 +134,10 @@ struct TodayView: View {
                 PartnerAccountView(auth: AuthService.live, showsQuickAdd: false)
             }
             .lifeSheetPresentation()
+        }
+        .sheet(item: $editingItem) { item in
+            LifeItemEditSheet(item: item, store: store)
+                .lifeSheetPresentation()
         }
         .postponeSheet(item: $viewModel.postponingItem) { item, option in
             animate { viewModel.postpone(item, to: option) }
@@ -373,7 +378,8 @@ struct TodayView: View {
             isCompleted: item.isCompleted,
             tint: item.eventColor?.tint ?? viewModel.registrant(for: item)?.tint ?? item.kind.tint,
             isShared: viewModel.isShared(item),
-            onLater: { viewModel.startPostponing(item) }
+            onLater: { viewModel.startPostponing(item) },
+            onEdit: item.kind == .todo || item.kind == .shopping ? { editingItem = item } : nil
         ) {
             animate {
                 if let onToggle { onToggle() } else { viewModel.toggle(item) }

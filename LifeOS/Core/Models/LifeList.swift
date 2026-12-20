@@ -19,6 +19,9 @@ struct LifeList: Identifiable, Hashable, Codable {
 struct LifeListItem: Identifiable, Hashable, Codable {
     let id: UUID
     var title: String
+    // 旧データにこのキーが無いときは未チェックとして扱う。
+    var checked: Bool?
+    var isChecked: Bool { checked == true }
 
     init(id: UUID = UUID(), title: String) {
         self.id = id

@@ -66,6 +66,7 @@
 - [「今日」のホーム画面ウィジェット（Build 38）](docs/BUILD_38_TODAY_WIDGET.md)
 - [カレンダーの週の始まり（Build 39）](docs/BUILD_39_CALENDAR_WEEK_START.md)
 - [カレンダーの週表示（Build 40）](docs/BUILD_40_WEEKLY_CALENDAR.md)
+- [買い物・ToDoの編集と献立（Build 41）](docs/BUILD_41_EDITING_AND_MEAL_PLANNING.md)
 
 ## UIプロトタイプの動かし方
 

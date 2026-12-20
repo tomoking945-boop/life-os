@@ -647,13 +647,17 @@ final class LifeStore {
     // MARK: - 編集・削除（2026-10-28）
 
     /// 名前を変える（端末の項目も、わが家の共有項目も）。空白だけの名前は受け付けない
-    func rename(_ id: LifeItem.ID, to title: String) {
+    @discardableResult
+    func rename(_ id: LifeItem.ID, to title: String) -> Bool {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if updateHouseholdItem(id, { $0.title = trimmed }) { return }
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        guard !trimmed.isEmpty else { return false }
+        if updateHouseholdItem(id, { $0.title = trimmed }) { return true }
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return false }
+        let previousTitle = items[index].title
         items[index].title = trimmed
-        save()
+        if save() { return true }
+        items[index].title = previousTitle
+        return false
     }
 
     /// 予定のタイトル・日付・終日／時刻を変更する（Build 15）。ID と保存先は変えない。
@@ -799,12 +803,14 @@ final class LifeStore {
             }
         }
         guard let index = items.firstIndex(where: { $0.id == updated.id && $0.kind == .todo }) else { return false }
+        let previous = items[index]
         items[index].title = trimmed
         items[index].date = day
         items[index].hasTime = false
         items[index].deferredTo = nil
-        save()
-        return true
+        if save() { return true }
+        items[index] = previous
+        return false
     }
 
     /// 削除する（利用者が編集画面で「削除」を選んだときだけ）。わが家の共有項目なら、相手の画面からも消える
@@ -1240,7 +1246,7 @@ final class LifeStore {
     func markPurchased(_ title: String, now: Date = LifeCalendar.now) {
         let name = ShoppingCategorizer.itemName(from: title)
         guard let index = frequentPurchases.firstIndex(where: { $0.title == name }) else { return }
-        frequentPurchases[index].lastPurchasedAt = now
+        frequentPurchases[index].recordPurchase(on: now)
         save()
     }
 
@@ -2162,6 +2168,48 @@ final class LifeStore {
             lists[index].items.remove(at: offset)
         }
         save()
+    }
+
+    func renameListItem(_ itemID: LifeListItem.ID, in listID: LifeList.ID, to title: String) -> Bool {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return false }
+        return updateListItems(in: listID) { items in
+            guard let index = items.firstIndex(where: { $0.id == itemID }) else { return false }
+            items[index].title = title
+            return true
+        }
+    }
+
+    func toggleListItem(_ itemID: LifeListItem.ID, in listID: LifeList.ID) -> Bool {
+        updateListItems(in: listID) { items in
+            guard let index = items.firstIndex(where: { $0.id == itemID }) else { return false }
+            items[index].checked = !items[index].isChecked
+            return true
+        }
+    }
+
+    func moveListItems(from offsets: IndexSet, to destination: Int, in listID: LifeList.ID) -> Bool {
+        updateListItems(in: listID) { items in
+            guard !offsets.isEmpty, offsets.allSatisfy(items.indices.contains),
+                  (0...items.count).contains(destination) else { return false }
+            let moving = offsets.map { items[$0] }
+            let insertion = destination - offsets.count(in: 0..<destination)
+            for offset in offsets.reversed() { items.remove(at: offset) }
+            items.insert(contentsOf: moving, at: insertion)
+            return true
+        }
+    }
+
+    private func updateListItems(in listID: LifeList.ID, _ update: (inout [LifeListItem]) -> Bool) -> Bool {
+        guard let index = lists.firstIndex(where: { $0.id == listID }) else { return false }
+        let previous = lists[index].items
+        var updated = previous
+        guard update(&updated) else { return false }
+        guard updated != previous else { return true }
+        lists[index].items = updated
+        if save() { return true }
+        lists[index].items = previous
+        return false
     }
 
     // MARK: - 保証書（Premium「大切な書類」2026-10-13）

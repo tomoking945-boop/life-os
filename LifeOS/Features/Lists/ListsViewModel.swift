@@ -20,7 +20,8 @@ final class ListsViewModel {
     }
 
     func itemCountText(for list: LifeList) -> String {
-        "\(list.items.count)件"
+        let checked = list.items.filter(\.isChecked).count
+        return checked > 0 ? "\(checked)/\(list.items.count)件" : "\(list.items.count)件"
     }
 
     // MARK: - リスト内の項目（端末内に保存）
@@ -45,6 +46,18 @@ final class ListsViewModel {
 
     func deleteItems(at offsets: IndexSet, fromList id: LifeList.ID) {
         repository.removeItems(at: offsets, fromList: id)
+    }
+
+    func rename(_ item: LifeListItem, in listID: LifeList.ID, to title: String) -> Bool {
+        repository.renameListItem(item.id, in: listID, to: title)
+    }
+
+    func toggle(_ item: LifeListItem, in listID: LifeList.ID) -> Bool {
+        repository.toggleListItem(item.id, in: listID)
+    }
+
+    func move(from offsets: IndexSet, to destination: Int, in listID: LifeList.ID) -> Bool {
+        repository.moveListItems(from: offsets, to: destination, in: listID)
     }
 
     // MARK: - 新規リスト作成（端末内に保存）

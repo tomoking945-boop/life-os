@@ -45,13 +45,18 @@ struct LifeItemEditSheet: View {
     @State private var destination: SaveDestination
     @State private var todoDate: Date
     @State private var isConfirmingDelete = false
+    @State private var errorMessage: String?
+    @FocusState private var isNameFocused: Bool
+    private let initiallyShared: Bool
 
     init(item: LifeItem, store: LifeStore) {
         self.item = item
         self.store = store
         _title = State(initialValue: item.title)
-        _destination = State(initialValue: store.isHouseholdItem(item.id) ? .household : .personal)
-        _todoDate = State(initialValue: LifeCalendar.startOfDay(item.date))
+        let shared = store.isHouseholdItem(item.id)
+        initiallyShared = shared
+        _destination = State(initialValue: shared ? .household : .personal)
+        _todoDate = State(initialValue: LifeCalendar.startOfDay(item.displayDate))
     }
 
     private var isShared: Bool { store.isHouseholdItem(item.id) }
@@ -63,7 +68,16 @@ struct LifeItemEditSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: LifeSpacing.lg) {
-                    SettingsTextField(label: "名前", text: $title, onCommit: {})
+                    VStack(alignment: .leading, spacing: LifeSpacing.xs) {
+                        LifeSectionTitle(item.kind == .shopping ? "品名" : "名前")
+                        TextField(item.kind == .shopping ? "品名" : "名前", text: $title)
+                            .font(LifeTypography.body)
+                            .foregroundStyle(LifeColors.text)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($isNameFocused)
+                            .submitLabel(.done)
+                            .onSubmit { isNameFocused = false }
+                    }
 
                     if item.kind == .todo {
                         VStack(alignment: .leading, spacing: LifeSpacing.xs) {
@@ -87,14 +101,9 @@ struct LifeItemEditSheet: View {
                             }
                             SettingsNote(text: "変更・完了・削除は、パートナーの画面にも反映されます。「自分だけ」に戻す機能は、今後対応します。")
                         }
-                    } else if canConvert {
+                    } else if canConvert || destination == .household {
                         SaveDestinationPicker(selection: $destination, note: "「わが家で共有」にすると、パートナーの画面にも表示されます。共有の保存が終わるまで、この iPhone の項目は消しません。")
                     }
-
-                    LifeButton("保存", systemImage: "checkmark") {
-                        save()
-                    }
-                    .disabled(trimmedTitle.isEmpty)
 
                     LifeButton("削除", systemImage: "trash", kind: .destructive) {
                         isConfirmingDelete = true
@@ -104,12 +113,25 @@ struct LifeItemEditSheet: View {
                 .padding(.vertical, LifeSpacing.lg)
             }
             .lifeScreenBackground()
-            .navigationTitle(item.kind.label)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(item.kind.label + "を編集")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
+                    Button("キャンセル") { dismiss() }
                 }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: save)
+                        .disabled(trimmedTitle.isEmpty)
+                }
+            }
+            .alert("保存できませんでした", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("閉じる", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
             }
             .alert("削除しますか？", isPresented: $isConfirmingDelete) {
                 Button("削除", role: .destructive) {
@@ -124,19 +146,42 @@ struct LifeItemEditSheet: View {
     }
 
     private func save() {
-        if item.kind == .todo {
-            let selectedDay = LifeCalendar.startOfDay(todoDate)
-            if trimmedTitle != item.title || !LifeCalendar.isSameDay(selectedDay, item.date) || item.deferredTo != nil {
-                var updated = item
-                updated.title = trimmedTitle
-                updated.date = selectedDay
-                _ = store.updateTodo(updated)
-            }
-        } else if trimmedTitle != item.title {
-            store.rename(item.id, to: trimmedTitle)
+        isNameFocused = false
+        guard !trimmedTitle.isEmpty else { return }
+        guard initiallyShared == isShared,
+              let current = store.visibleItems.first(where: { $0.id == item.id && $0.kind == item.kind }) else {
+            errorMessage = "項目が移動または削除されました。開き直してください。"
+            return
         }
-        if destination == .household, canConvert {
-            store.convertToHousehold(item.id)
+        if destination == .household {
+            guard trimmedTitle.unicodeScalars.count <= SharedItemPayload.maxTitleLength else {
+                errorMessage = "共有する名前は200文字以内にしてください。"
+                return
+            }
+            guard initiallyShared || canConvert else {
+                errorMessage = "共有先を確認するか、「自分だけ」を選んでください。"
+                return
+            }
+        }
+
+        let titleChanged = trimmedTitle != item.title
+        let dateChanged = item.kind == .todo && !LifeCalendar.isSameDay(todoDate, item.displayDate)
+        var saved = true
+        if dateChanged {
+            var updated = current
+            if titleChanged { updated.title = trimmedTitle }
+            updated.date = todoDate
+            saved = store.updateTodo(updated)
+        } else if titleChanged {
+            saved = store.rename(item.id, to: trimmedTitle)
+        }
+        guard saved else {
+            errorMessage = "項目を保存できませんでした。もう一度お試しください。"
+            return
+        }
+        if destination == .household, !initiallyShared, !store.convertToHousehold(item.id) {
+            errorMessage = "わが家で共有できませんでした。共有設定を確認してください。"
+            return
         }
         dismiss()
     }

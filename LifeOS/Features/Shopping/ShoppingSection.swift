@@ -35,6 +35,10 @@ struct ShoppingSection: View {
                     .transition(.opacity)
             }
 
+            if !viewModel.isStoreMode {
+                mealPlanLink
+            }
+
             listSection
 
             if !viewModel.isStoreMode {
@@ -42,7 +46,6 @@ struct ShoppingSection: View {
                     repurchaseSection
                 }
                 frequentSection
-                mealPlanLink
             }
         }
         .sheet(item: $viewModel.editingItem) { item in
@@ -86,9 +89,7 @@ struct ShoppingSection: View {
                 VStack(alignment: .leading, spacing: LifeSpacing.xs) {
                     LifeSectionTitle("かごに入れたもの", trailing: "\(viewModel.boughtItems.count)件")
                     ForEach(viewModel.boughtItems) { item in
-                        LifeTaskRow(title: item.title, isCompleted: true, tint: LifeItemKind.shopping.tint, isShared: viewModel.isShared(item)) {
-                            animate { viewModel.toggle(item) }
-                        }
+                        shoppingRow(item)
                     }
                 }
                 .padding(.horizontal, LifeSpacing.md)
@@ -98,39 +99,19 @@ struct ShoppingSection: View {
 
     @ViewBuilder
     private func shoppingRow(_ item: LifeItem) -> some View {
-        if viewModel.isStoreMode {
-            Button {
-                animate { viewModel.toggle(item) }
-            } label: {
-                HStack(spacing: LifeSpacing.md) {
-                    Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                        .font(.largeTitle)
-                        .foregroundStyle(item.isCompleted ? LifeColors.primary : LifeCategoryColors.sage)
-                        .contentTransition(.symbolEffect(.replace))
-                        .accessibilityHidden(true)
-                    Text(ShoppingCategorizer.itemName(from: item.title))
-                        .font(LifeTypography.editorialTitle)
-                        .foregroundStyle(LifeColors.text)
-                        .strikethrough(item.isCompleted, color: LifeColors.secondaryText)
-                    if viewModel.isShared(item) {
-                        HouseholdSharedMark()
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity, minHeight: LifeSpacing.buttonHeight + LifeSpacing.md, alignment: .leading)
-                .contentShape(Rectangle())
+        if viewModel.isStoreMode && !item.isCompleted {
+            HStack(spacing: LifeSpacing.xs) {
+                storeModeCheckButton(item)
+                LifeItemEditButton(title: item.title) { viewModel.editingItem = item }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(viewModel.isShared(item) ? "\(item.title)、\(HouseholdSharedMark.label)" : item.title)
-            .accessibilityValue(item.isCompleted ? "かごに入れた" : "まだ")
-            .accessibilityHint("ダブルタップでかごに入れたことにします")
         } else {
             LifeTaskRow(
                 title: item.title,
                 detail: viewModel.categoryText(for: item),
                 isCompleted: item.isCompleted,
                 tint: LifeItemKind.shopping.tint,
-                isShared: viewModel.isShared(item)
+                isShared: viewModel.isShared(item),
+                onEdit: { viewModel.editingItem = item }
             ) {
                 animate { viewModel.toggle(item) }
             }
@@ -142,6 +123,32 @@ struct ShoppingSection: View {
                 }
             }
         }
+    }
+
+    private func storeModeCheckButton(_ item: LifeItem) -> some View {
+        Button {
+            animate { viewModel.toggle(item) }
+        } label: {
+            HStack(spacing: LifeSpacing.md) {
+                Image(systemName: "circle")
+                    .font(.largeTitle)
+                    .foregroundStyle(LifeCategoryColors.sage)
+                    .accessibilityHidden(true)
+                Text(ShoppingCategorizer.itemName(from: item.title))
+                    .font(LifeTypography.editorialTitle)
+                    .foregroundStyle(LifeColors.text)
+                if viewModel.isShared(item) {
+                    HouseholdSharedMark()
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: LifeSpacing.buttonHeight + LifeSpacing.md, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(viewModel.isShared(item) ? "\(item.title)、\(HouseholdSharedMark.label)" : item.title)
+        .accessibilityValue("まだ")
+        .accessibilityHint("ダブルタップでかごに入れたことにします")
     }
 
     // MARK: - 再購入候補
@@ -221,10 +228,10 @@ struct ShoppingSection: View {
                     .foregroundStyle(LifeColors.primary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: LifeSpacing.xxs) {
-                    Text("今週の献立から作る")
+                    Text("献立を考える")
                         .font(LifeTypography.editorialHeadline)
                         .foregroundStyle(LifeColors.text)
-                    Text("献立の材料を、まとめて買い物リストへ")
+                    Text("手元の食材から提案し、材料を買い物リストへ")
                         .font(LifeTypography.footnote)
                         .foregroundStyle(LifeColors.secondaryText)
                 }

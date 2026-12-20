@@ -22,9 +22,6 @@ final class ShoppingViewModel {
     /// 操作のあとに短く出す一言
     var feedbackMessage: String?
 
-    /// 再購入候補にする日数（前回購入からこの日数以上）
-    /// TODO: 品目ごとの購入周期の学習は未実装。現状は一律7日。
-    private let repurchaseAfterDays = 7
 
     init(store: LifeStore, appState: AppState, now: Date = LifeCalendar.now) {
         self.store = store
@@ -118,7 +115,7 @@ final class ShoppingViewModel {
         frequentPurchases
             .filter { purchase in
                 guard !isInList(purchase), let days = daysSinceLastPurchase(purchase) else { return false }
-                return days >= repurchaseAfterDays
+                return days >= purchase.suggestedInterval
             }
             .sorted { (daysSinceLastPurchase($0) ?? 0) > (daysSinceLastPurchase($1) ?? 0) }
     }

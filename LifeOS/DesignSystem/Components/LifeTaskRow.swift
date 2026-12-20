@@ -16,6 +16,7 @@ struct LifeTaskRow: View {
     /// わが家で共有している項目か（小さな共有マークを出す。2026-10-28）
     var isShared: Bool = false
     var onLater: (() -> Void)?
+    var onEdit: (() -> Void)?
     let onToggle: () -> Void
 
     var body: some View {
@@ -83,7 +84,28 @@ struct LifeTaskRow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(title)をあとでにする")
             }
+
+            if let onEdit {
+                LifeItemEditButton(title: title, action: onEdit)
+            }
         }
+    }
+}
+
+struct LifeItemEditButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "pencil")
+                .font(LifeTypography.body)
+                .foregroundStyle(LifeColors.primary)
+                .frame(width: LifeSpacing.minTapTarget, height: LifeSpacing.minTapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title)を編集")
     }
 }
 

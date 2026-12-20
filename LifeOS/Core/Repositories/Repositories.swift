@@ -149,6 +149,9 @@ protocol ListRepository: AnyObject {
     func addList(title: String)
     func addItem(_ title: String, toList id: LifeList.ID)
     func removeItems(at offsets: IndexSet, fromList id: LifeList.ID)
+    func renameListItem(_ itemID: LifeListItem.ID, in listID: LifeList.ID, to title: String) -> Bool
+    func toggleListItem(_ itemID: LifeListItem.ID, in listID: LifeList.ID) -> Bool
+    func moveListItems(from offsets: IndexSet, to destination: Int, in listID: LifeList.ID) -> Bool
 }
 
 /// おまかせInbox

@@ -13,6 +13,14 @@ struct TasksView: View {
         _shoppingViewModel = State(initialValue: ShoppingViewModel(store: store, appState: appState))
     }
 
+    private func editItem(_ item: LifeItem) {
+        if item.chorePlan != nil {
+            viewModel.editChore(item)
+        } else {
+            viewModel.startEditing(item)
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: LifeSpacing.sectionGap) {
@@ -70,6 +78,7 @@ struct TasksView: View {
                                          toggle: { _ = viewModel.toggle(item) })
                             } else {
                                 let avatar = viewModel.avatar(for: item)
+                                let isEditable = item.kind == .todo || item.kind == .shopping || item.chorePlan != nil
                                 LifeTaskRow(
                                     title: item.title,
                                     detail: viewModel.assigneeText(for: item),
@@ -79,7 +88,8 @@ struct TasksView: View {
                                     isCompleted: item.isCompleted,
                                     tint: item.kind.tint,
                                     isShared: viewModel.isShared(item),
-                                    onLater: { viewModel.startPostponing(item) }
+                                    onLater: { viewModel.startPostponing(item) },
+                                    onEdit: isEditable ? { editItem(item) } : nil
                                 ) {
                                     withLifeAnimation(reduceMotion: reduceMotion) {
                                         if viewModel.toggle(item) { celebrationCount += 1 }
@@ -87,14 +97,8 @@ struct TasksView: View {
                                 }
                                 .padding(.vertical, LifeSpacing.xxs)
                                 .contextMenu {
-                                    if item.chorePlan != nil {
-                                        Button { viewModel.editChore(item) } label: { Label("家事を編集", systemImage: "pencil") }
-                                    } else if HouseholdItemPolicy.kinds.contains(item.kind) {
-                                        Button {
-                                            viewModel.startEditing(item)
-                                        } label: {
-                                            Label("編集", systemImage: "pencil")
-                                        }
+                                    if isEditable {
+                                        Button { editItem(item) } label: { Label("編集", systemImage: "pencil") }
                                     }
                                 }
                             }
