@@ -51,7 +51,6 @@ final class QuickAddViewModel {
     /// 「わが家で共有」は利用者が選んだときだけ（AI・自動の分類は選ばない）。共有できるのは ToDo・買い物だけ
     var destination: SaveDestination = .initial
     var isShowingResults = false
-    var isShowingVoiceInputNotice = false
     var isShowingAmountNotice = false
     /// 「種類を決めて追加」の予定で、存在しない日付が書かれていた（Build 12。黙って保存しない）
     var isShowingDateNotice = false
@@ -94,9 +93,11 @@ final class QuickAddViewModel {
         return true
     }
 
-    func startVoiceInput() {
-        // TODO: 音声入力（Speech フレームワーク等）は今回未実装。
-        isShowingVoiceInputNotice = true
+    func appendVoiceTranscript(_ transcript: String) {
+        let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if inputText.last?.isWhitespace == false { inputText += "\n" }
+        inputText += text
     }
 
     /// 「すぐ追加」：整理せず、入力欄の内容をそのまま指定の種類で今日に1件追加する。

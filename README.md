@@ -67,6 +67,7 @@
 - [カレンダーの週の始まり（Build 39）](docs/BUILD_39_CALENDAR_WEEK_START.md)
 - [カレンダーの週表示（Build 40）](docs/BUILD_40_WEEKLY_CALENDAR.md)
 - [買い物・ToDoの編集と献立（Build 41）](docs/BUILD_41_EDITING_AND_MEAL_PLANNING.md)
+- [なんでも追加の音声入力（Build 42）](docs/BUILD_42_QUICK_ADD_VOICE.md)
 
 ## UIプロトタイプの動かし方
 

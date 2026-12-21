@@ -1,3 +1,4 @@
+import AVFAudio
 import SwiftUI
 
 /// なんでも追加（Bottom Sheet）。
@@ -5,8 +6,10 @@ import SwiftUI
 /// 入力するとその場で「LifeOSの理解」が現れ、3つの操作（提案どおり追加・そのまま預ける・詳しく整える）から選ぶ。
 struct QuickAddSheet: View {
     @State private var viewModel: QuickAddViewModel
+    @State private var voice = QuickAddVoiceInput(capture: OnDeviceQuickAddSpeechCapture())
     @Environment(\.dismiss) private var dismiss
     @Environment(AppState.self) private var appState
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isInputFocused: Bool
 
@@ -25,21 +28,25 @@ struct QuickAddSheet: View {
                 VStack(alignment: .leading, spacing: LifeSpacing.lg) {
                     header
                     inputField
+                    voiceStatus
 
-                    if let understanding = viewModel.understanding {
-                        understandingPanel(understanding)
-                            .transition(.opacity)
-                    } else {
-                        examples
+                    Group {
+                        if let understanding = viewModel.understanding {
+                            understandingPanel(understanding)
+                                .transition(.opacity)
+                        } else {
+                            examples
+                        }
+
+                        // 保存先（2026-10-28）：わが家に参加していて、ToDo・買い物を共有できるときだけ。初期値は「自分だけ」
+                        if appState.usageStyle.showsScopeFilter, viewModel.canChooseDestination {
+                            SaveDestinationPicker(selection: $viewModel.destination)
+                        }
+
+                        actions
+                        typeSection
                     }
-
-                    // 保存先（2026-10-28）：わが家に参加していて、ToDo・買い物を共有できるときだけ。初期値は「自分だけ」
-                    if appState.usageStyle.showsScopeFilter, viewModel.canChooseDestination {
-                        SaveDestinationPicker(selection: $viewModel.destination)
-                    }
-
-                    actions
-                    typeSection
+                    .disabled(voice.isActive)
                 }
                 .padding(.horizontal, LifeSpacing.screenHorizontal)
                 .padding(.vertical, LifeSpacing.lg)
@@ -79,15 +86,23 @@ struct QuickAddSheet: View {
             } message: {
                 Text("書かれた日付はカレンダーにありません。日付を直すか、「詳しく整える」で日付を選んでください。")
             }
-            .alert("音声入力", isPresented: $viewModel.isShowingVoiceInputNotice) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("音声入力はこの試作版ではまだ使えません。")
-            }
             .alert("金額を入力してください", isPresented: $viewModel.isShowingAmountNotice) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("支出は「ランチ 1200」のように、品目と金額を入力してください。")
+            }
+        }
+        .onDisappear { voice.cancel() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                voice.cancel()
+            } else if phase == .inactive {
+                voice.interrupted()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
+            if event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                voice.interrupted()
             }
         }
     }
@@ -119,9 +134,11 @@ struct QuickAddSheet: View {
                 .foregroundStyle(LifeColors.text)
                 .lineLimit(2...5)
                 .focused($isInputFocused)
+                .disabled(voice.isActive)
                 .accessibilityLabel("何でも入力してください")
             Button {
-                viewModel.startVoiceInput()
+                isInputFocused = false
+                voice.start()
             } label: {
                 Image(systemName: "mic")
                     .font(LifeTypography.body)
@@ -130,12 +147,59 @@ struct QuickAddSheet: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(voice.isActive)
             .accessibilityLabel("音声入力")
         }
         .padding(.leading, LifeSpacing.md)
         .padding(.vertical, LifeSpacing.xs)
         .padding(.trailing, LifeSpacing.xxs)
         .lifeGlassSurface(cornerRadius: LifeRadius.field)
+    }
+
+    @ViewBuilder
+    private var voiceStatus: some View {
+        if voice.isActive {
+            VStack(alignment: .leading, spacing: LifeSpacing.sm) {
+                switch voice.phase {
+                case .idle:
+                    EmptyView()
+                case .preparing:
+                    ProgressView("音声入力を準備中")
+                case .listening:
+                    Label("聞き取り中", systemImage: "waveform")
+                case .finishing:
+                    ProgressView("聞き取った言葉を確認中")
+                case .review:
+                    Text("聞き取った内容")
+                        .font(LifeTypography.bodyEmphasis)
+                }
+
+                if !voice.transcript.isEmpty {
+                    Text(voice.transcript)
+                        .font(LifeTypography.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if voice.phase == .listening {
+                    LifeButton("聞き取りを終える", systemImage: "stop.circle", kind: .secondary) {
+                        voice.stop()
+                    }
+                } else if voice.phase == .review {
+                    LifeButton("入力欄に入れる", systemImage: "text.insert") {
+                        if let text = voice.takeTranscript() { viewModel.appendVoiceTranscript(text) }
+                    }
+                }
+                LifeButton("キャンセル", systemImage: "xmark", kind: .secondary) { voice.cancel() }
+            }
+            .padding(LifeSpacing.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .lifeSurface(.suggestion)
+        } else if let notice = voice.notice {
+            Text(notice)
+                .font(LifeTypography.callout)
+                .foregroundStyle(LifeColors.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// 入力が空のときの例（押すと入力欄に入る）
