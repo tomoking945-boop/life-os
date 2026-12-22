@@ -51,6 +51,7 @@ final class QuickAddViewModel {
     /// 「わが家で共有」は利用者が選んだときだけ（AI・自動の分類は選ばない）。共有できるのは ToDo・買い物だけ
     var destination: SaveDestination = .initial
     var isShowingResults = false
+    var isShowingInboxLines = false
     var isShowingAmountNotice = false
     /// 「種類を決めて追加」の予定で、存在しない日付が書かれていた（Build 12。黙って保存しない）
     var isShowingDateNotice = false
@@ -89,6 +90,13 @@ final class QuickAddViewModel {
     func saveToInbox() -> Bool {
         guard canQuickAdd else { return false }
         store.addToInbox(trimmedInput, now: now)
+        inputText = ""
+        return true
+    }
+
+    func saveInboxLines(_ texts: [String]) -> Bool {
+        guard canQuickAdd, texts.count <= QuickAddInboxDraft.lineLimit,
+              store.addInboxMemos(texts, now: now) else { return false }
         inputText = ""
         return true
     }

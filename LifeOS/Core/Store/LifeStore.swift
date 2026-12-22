@@ -241,6 +241,7 @@ final class LifeStore {
     /// 何も渡さなければ今の値。保存の形は変えていない）
     private func snapshot(
         items: [LifeItem]? = nil,
+        inbox: [InboxItem]? = nil,
         memories: [LifeMemory]? = nil,
         expenses: [Expense]? = nil,
         lineItems: [Expense.ID: [ExpenseLineItem]]? = nil,
@@ -261,7 +262,7 @@ final class LifeStore {
             expenses: expenses,
             budget: budget,
             lists: lists,
-            inbox: inbox,
+            inbox: inbox ?? self.inbox,
             memories: memories ?? self.memories,
             choreTemplates: choreTemplates,
             autopilot: autopilot,
@@ -1259,6 +1260,19 @@ final class LifeStore {
         guard !trimmed.isEmpty else { return }
         inbox.append(InboxItem(text: trimmed, createdAt: now))
         save()
+    }
+
+    /// 確認した複数のメモを一度に保存し、書き込めた場合だけ一覧に反映する。
+    func addInboxMemos(_ texts: [String], now: Date) -> Bool {
+        let additions = texts
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { InboxItem(text: $0, createdAt: now) }
+        guard !additions.isEmpty else { return false }
+        let updated = inbox + additions
+        guard !persists || LocalStorage.save(snapshot(inbox: updated), to: Self.fileName) else { return false }
+        inbox = updated
+        return true
     }
 
     func removeFromInbox(_ ids: Set<InboxItem.ID>) {

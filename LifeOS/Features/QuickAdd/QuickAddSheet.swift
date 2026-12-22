@@ -89,6 +89,11 @@ struct QuickAddSheet: View {
                     dismiss()
                 }
             }
+            .navigationDestination(isPresented: $viewModel.isShowingInboxLines) {
+                QuickAddInboxLinesView(lines: QuickAddInboxDraft.lines(from: viewModel.inputText), onSave: viewModel.saveInboxLines) {
+                    dismiss()
+                }
+            }
             .alert("日付を確かめてください", isPresented: $viewModel.isShowingDateNotice) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -362,7 +367,8 @@ struct QuickAddSheet: View {
     // MARK: - 3つの操作
 
     private var actions: some View {
-        VStack(alignment: .leading, spacing: LifeSpacing.xs) {
+        let inboxLines = QuickAddInboxDraft.lines(from: viewModel.inputText)
+        return VStack(alignment: .leading, spacing: LifeSpacing.xs) {
             LifeButton(viewModel.addAsSuggestedTitle, systemImage: "checkmark") {
                 isInputFocused = false
                 if viewModel.addAsSuggested(usageStyle: appState.usageStyle) {
@@ -379,6 +385,17 @@ struct QuickAddSheet: View {
             }
             .disabled(!viewModel.canQuickAdd)
             .accessibilityHint("分類や日時を決めずに Inbox へ入れます")
+
+            if inboxLines.count > QuickAddInboxDraft.lineLimit {
+                Text("行ごとに預ける場合は\(QuickAddInboxDraft.lineLimit)行までです。")
+                    .font(LifeTypography.footnote)
+                    .foregroundStyle(LifeColors.secondaryText)
+            } else if inboxLines.count > 1 {
+                LifeButton("行ごとにInboxへ", systemImage: "list.bullet", kind: .secondary) {
+                    isInputFocused = false
+                    viewModel.isShowingInboxLines = true
+                }
+            }
 
             if viewModel.canRefine {
                 LifeButton("詳しく整える", systemImage: "slider.horizontal.3", kind: .secondary) {

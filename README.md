@@ -71,6 +71,7 @@
 - [暮らしメモリーの登録・編集・削除（Build 43）](docs/BUILD_43_LIFE_MEMORY.md)
 - [なんでも追加の写真・スクリーンショット読み取り（Build 44）](docs/BUILD_44_QUICK_ADD_PHOTO.md)
 - [なんでも追加のPDF取り込み（Build 45）](docs/BUILD_45_QUICK_ADD_PDF.md)
+- [なんでも追加から行ごとにInboxへ（Build 46）](docs/BUILD_46_QUICK_ADD_MULTIPLE_LINES.md)
 
 ## UIプロトタイプの動かし方
 
