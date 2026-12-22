@@ -8,10 +8,10 @@ final class Build44QuickAddPhotoTests: XCTestCase {
         let model = QuickAddViewModel(store: store)
         model.inputText = "元のメモ"
         model.destination = .household
-        let photo = QuickAddPhotoInput { _ in QuickAddPhotoText(lines: ["名前", "牛乳", "ティッシュ"]) }
+        let photo = QuickAddDocumentInput()
 
-        let reading = photo.start { Data([1]) }
-        XCTAssertNil(photo.start { Data([2]) })
+        let reading = photo.start(.photo) { QuickAddDocumentText(lines: ["名前", "牛乳", "ティッシュ"]) }
+        XCTAssertNil(photo.start(.photo) { QuickAddDocumentText(lines: ["別の結果"]) })
         XCTAssertNil(photo.takeDraft())
         await reading?.value
         XCTAssertEqual(photo.phase, .review)
@@ -35,20 +35,19 @@ final class Build44QuickAddPhotoTests: XCTestCase {
         let (answers, olderResult) = AsyncStream.makeStream(of: String.self)
         let (starts, started) = AsyncStream.makeStream(of: Void.self)
         var signal = starts.makeAsyncIterator()
-        let photo = QuickAddPhotoInput { data in
-            guard data == Data([1]) else { return QuickAddPhotoText(lines: ["新しい結果"]) }
+        let photo = QuickAddDocumentInput()
+        let oldTask = photo.start(.photo) {
             var reader = answers.makeAsyncIterator()
             started.yield(())
             let result = await reader.next() ?? "古い結果"
-            return QuickAddPhotoText(lines: [result])
+            return QuickAddDocumentText(lines: [result])
         }
 
-        let oldTask = photo.start { Data([1]) }
         _ = await signal.next()
         photo.cancel()
         XCTAssertEqual(photo.phase, .idle)
         XCTAssertEqual(photo.draft, "")
-        await photo.start { Data([2]) }?.value
+        await photo.start(.photo) { QuickAddDocumentText(lines: ["新しい結果"]) }?.value
         olderResult.yield("古い結果")
         olderResult.finish()
         started.finish()
@@ -59,10 +58,10 @@ final class Build44QuickAddPhotoTests: XCTestCase {
     @MainActor
     func testDismissalBeforeLoadingDoesNotAccessThePhoto() async {
         var didLoad = false
-        let photo = QuickAddPhotoInput { _ in QuickAddPhotoText(lines: ["読んだ文字"]) }
-        let task = photo.start {
+        let photo = QuickAddDocumentInput()
+        let task = photo.start(.photo) {
             didLoad = true
-            return Data([1])
+            return QuickAddDocumentText(lines: ["読んだ文字"])
         }
         photo.cancel()
         await task?.value
@@ -73,12 +72,12 @@ final class Build44QuickAddPhotoTests: XCTestCase {
 
     @MainActor
     func testUnreadableAndBlankPhotosLeaveManualInputAvailable() async {
-        let photo = QuickAddPhotoInput { _ in QuickAddPhotoText(lines: [" \n"]) }
-        await photo.start { nil }?.value
+        let photo = QuickAddDocumentInput()
+        await photo.start(.photo) { try await QuickAddPhotoRecognizer.importText { nil } }?.value
         XCTAssertEqual(photo.notice, ReceiptImageError.loadFailed.message)
         XCTAssertEqual(photo.phase, .idle)
 
-        await photo.start { Data([1]) }?.value
+        await photo.start(.photo) { QuickAddDocumentText(lines: [" \n"]) }?.value
         XCTAssertNotNil(photo.notice)
         XCTAssertEqual(photo.phase, .idle)
         XCTAssertNil(photo.takeDraft())
@@ -86,8 +85,8 @@ final class Build44QuickAddPhotoTests: XCTestCase {
 
     @MainActor
     func testEmptyEditedPreviewCannotBeAccepted() async {
-        let photo = QuickAddPhotoInput { _ in QuickAddPhotoText(lines: ["不要な行"]) }
-        await photo.start { Data([1]) }?.value
+        let photo = QuickAddDocumentInput()
+        await photo.start(.photo) { QuickAddDocumentText(lines: ["不要な行"]) }?.value
         photo.draft = " \n"
         XCTAssertFalse(photo.canUseDraft)
         XCTAssertNil(photo.takeDraft())
@@ -96,11 +95,11 @@ final class Build44QuickAddPhotoTests: XCTestCase {
     }
 
     func testPhotoTextPreservesLineOrderAndMarksLongResults() {
-        let normal = QuickAddPhotoText(lines: [" 先頭 ", "  ", "次の行"])
+        let normal = QuickAddDocumentText(lines: [" 先頭 ", "  ", "次の行"])
         XCTAssertEqual(normal.text, "先頭\n次の行")
         XCTAssertFalse(normal.wasTruncated)
-        let longResult = QuickAddPhotoText(lines: [String(repeating: "字", count: QuickAddPhotoText.characterLimit + 1)])
-        XCTAssertEqual(longResult.text.count, QuickAddPhotoText.characterLimit)
+        let longResult = QuickAddDocumentText(lines: [String(repeating: "字", count: QuickAddDocumentText.characterLimit + 1)])
+        XCTAssertEqual(longResult.text.count, QuickAddDocumentText.characterLimit)
         XCTAssertTrue(longResult.wasTruncated)
     }
 

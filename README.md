@@ -70,6 +70,7 @@
 - [なんでも追加の音声入力（Build 42）](docs/BUILD_42_QUICK_ADD_VOICE.md)
 - [暮らしメモリーの登録・編集・削除（Build 43）](docs/BUILD_43_LIFE_MEMORY.md)
 - [なんでも追加の写真・スクリーンショット読み取り（Build 44）](docs/BUILD_44_QUICK_ADD_PHOTO.md)
+- [なんでも追加のPDF取り込み（Build 45）](docs/BUILD_45_QUICK_ADD_PDF.md)
 
 ## UIプロトタイプの動かし方
 

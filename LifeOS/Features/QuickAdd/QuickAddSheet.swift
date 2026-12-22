@@ -1,6 +1,7 @@
 import AVFAudio
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// なんでも追加（Bottom Sheet）。
 /// Calm Future 第2段階：入力フォームではなく「生活コンソール」として見せる。
@@ -8,8 +9,9 @@ import SwiftUI
 struct QuickAddSheet: View {
     @State private var viewModel: QuickAddViewModel
     @State private var voice = QuickAddVoiceInput(capture: OnDeviceQuickAddSpeechCapture())
-    @State private var photo = QuickAddPhotoInput()
+    @State private var document = QuickAddDocumentInput()
     @State private var selectedPhoto: PhotosPickerItem?
+    @State private var isChoosingPDF = false
     @Environment(\.dismiss) private var dismiss
     @Environment(AppState.self) private var appState
     @Environment(\.scenePhase) private var scenePhase
@@ -25,7 +27,7 @@ struct QuickAddSheet: View {
         _viewModel = State(initialValue: QuickAddViewModel(store: store))
     }
 
-    private var isImportActive: Bool { voice.isActive || photo.isActive }
+    private var isImportActive: Bool { voice.isActive || document.isActive }
 
     var body: some View {
         NavigationStack {
@@ -34,7 +36,7 @@ struct QuickAddSheet: View {
                     header
                     inputField
                     voiceStatus
-                    photoStatus
+                    documentStatus
 
                     Group {
                         if let understanding = viewModel.understanding {
@@ -104,7 +106,15 @@ struct QuickAddSheet: View {
             guard !isImportActive else { return }
             isInputFocused = false
             voice.cancel()
-            photo.start { try await item.loadTransferable(type: Data.self) }
+            document.start(.photo) {
+                try await QuickAddPhotoRecognizer.importText { try await item.loadTransferable(type: Data.self) }
+            }
+        }
+        .fileImporter(isPresented: $isChoosingPDF, allowedContentTypes: [.pdf]) { result in
+            guard !isImportActive else { return }
+            isInputFocused = false
+            voice.cancel()
+            document.start(.pdf) { try await QuickAddPDFReader.read(result.get()) }
         }
         .onDisappear { cancelImports() }
         .onChange(of: scenePhase) { _, phase in
@@ -124,7 +134,7 @@ struct QuickAddSheet: View {
     private func cancelImports() {
         selectedPhoto = nil
         voice.cancel()
-        photo.cancel()
+        document.cancel()
     }
 
     // MARK: - 見出し・入力
@@ -148,28 +158,40 @@ struct QuickAddSheet: View {
     }
 
     private var inputField: some View {
-        HStack(alignment: .top, spacing: LifeSpacing.xs) {
+        VStack(alignment: .leading, spacing: 0) {
             TextField("何でも入力してください", text: $viewModel.inputText, axis: .vertical)
                 .font(LifeTypography.editorialCopy)
                 .foregroundStyle(LifeColors.text)
                 .lineLimit(2...5)
                 .focused($isInputFocused)
                 .accessibilityLabel("何でも入力してください")
-            Button {
-                isInputFocused = false
-                photo.cancel()
-                voice.start()
-            } label: {
-                importIcon("mic")
+            HStack(spacing: LifeSpacing.xs) {
+                Spacer(minLength: 0)
+                Button {
+                    isInputFocused = false
+                    document.cancel()
+                    voice.start()
+                } label: {
+                    importIcon("mic")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("音声入力")
+                PhotosPicker(selection: $selectedPhoto, matching: .images, preferredItemEncoding: .current) {
+                    importIcon("photo")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("写真から文字を読む")
+                .accessibilityHint("スクリーンショットや写真を1枚選びます")
+                Button {
+                    isInputFocused = false
+                    isChoosingPDF = true
+                } label: {
+                    importIcon("doc.text")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("PDFから文字を読む")
+                .accessibilityHint("ファイルからPDFを1つ選びます")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("音声入力")
-            PhotosPicker(selection: $selectedPhoto, matching: .images, preferredItemEncoding: .current) {
-                importIcon("photo")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("写真から文字を読む")
-            .accessibilityHint("スクリーンショットや写真を1枚選びます")
         }
         .disabled(isImportActive)
         .padding(.leading, LifeSpacing.md)
@@ -187,37 +209,37 @@ struct QuickAddSheet: View {
     }
 
     @ViewBuilder
-    private var photoStatus: some View {
-        @Bindable var photo = photo
-        if photo.isActive {
+    private var documentStatus: some View {
+        @Bindable var document = document
+        if document.isActive {
             VStack(alignment: .leading, spacing: LifeSpacing.sm) {
-                if photo.phase == .reading {
+                if document.phase == .reading {
                     ProgressView("このiPhoneで文字を読み取っています")
                 } else {
                     Text("読み取った文字")
                         .font(LifeTypography.bodyEmphasis)
-                    Text(photo.wasTruncated
-                         ? "先頭6,000文字を表示しています。必要な内容を確認してください。"
-                         : "必要な部分だけ残して入力欄に入れられます。")
-                        .font(LifeTypography.footnote)
-                        .foregroundStyle(LifeColors.secondaryText)
-                    TextEditor(text: $photo.draft)
+                    ForEach(document.notes.isEmpty ? ["必要な部分だけ残して入力欄に入れられます。"] : document.notes, id: \.self) { note in
+                        Text(note)
+                            .font(LifeTypography.footnote)
+                            .foregroundStyle(LifeColors.secondaryText)
+                    }
+                    TextEditor(text: $document.draft)
                         .font(LifeTypography.body)
                         .frame(minHeight: 132, idealHeight: 160, maxHeight: 210)
                         .accessibilityLabel("読み取った文字を編集")
                     LifeButton("入力欄に入れる", systemImage: "text.insert") {
-                        if let text = photo.takeDraft() {
+                        if let text = document.takeDraft() {
                             viewModel.appendImportedText(text, destination: .initial)
                         }
                     }
-                    .disabled(!photo.canUseDraft)
+                    .disabled(!document.canUseDraft)
                 }
-                LifeButton("キャンセル", systemImage: "xmark", kind: .secondary) { photo.cancel() }
+                LifeButton("キャンセル", systemImage: "xmark", kind: .secondary) { document.cancel() }
             }
             .padding(LifeSpacing.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .lifeSurface(.suggestion)
-        } else if let notice = photo.notice {
+        } else if let notice = document.notice {
             Text(notice)
                 .font(LifeTypography.callout)
                 .foregroundStyle(LifeColors.secondaryText)
