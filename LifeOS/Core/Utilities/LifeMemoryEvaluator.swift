@@ -45,8 +45,10 @@ enum LifeMemoryEvaluator {
             if case .addToShopping(_) = memory.action { return "そろそろ買う頃です" }
             return "前回から\(elapsedText(days: daysBetween(lastDate(memory) ?? now, now)))です"
         case let .monthlyDay(day, _):
-            let days = daysUntilMonthlyDay(day, from: now) ?? 0
-            return days == 0 ? "今日は\(memory.title)の日です" : "\(day)日は\(memory.title)の日です（あと\(days)日）"
+            guard let target = nextMonthlyDate(day, from: now) else { return "" }
+            let days = daysBetween(now, target)
+            let targetDay = LifeCalendar.calendar.component(.day, from: target)
+            return days == 0 ? "今日は\(memory.title)の日です" : "\(targetDay)日は\(memory.title)の日です（あと\(days)日）"
         case .weekdays:
             return "今日は\(memory.title)の日です"
         }
@@ -102,8 +104,7 @@ enum LifeMemoryEvaluator {
             guard let last = lastDate(memory), let dueAfterDays = effectiveDueAfterDays(memory, now: now) else { return nil }
             return calendar.date(byAdding: .day, value: dueAfterDays, to: LifeCalendar.startOfDay(last))
         case let .monthlyDay(day, _):
-            guard let days = daysUntilMonthlyDay(day, from: now) else { return nil }
-            return calendar.date(byAdding: .day, value: days, to: today)
+            return nextMonthlyDate(day, from: now)
         case let .weekdays(weekdays):
             for offset in 0..<7 {
                 guard let date = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
@@ -143,14 +144,24 @@ enum LifeMemoryEvaluator {
 
     /// 今日から、今月（過ぎていれば来月）の指定日まで何日か
     static func daysUntilMonthlyDay(_ day: Int, from now: Date) -> Int? {
+        nextMonthlyDate(day, from: now).map { daysBetween(now, $0) }
+    }
+
+    /// 短い月では月末。次の月は、元の指定日から計算し直す。
+    private static func nextMonthlyDate(_ day: Int, from now: Date) -> Date? {
+        guard (1...31).contains(day) else { return nil }
         let calendar = LifeCalendar.calendar
         let today = LifeCalendar.startOfDay(now)
-        var components = calendar.dateComponents([.year, .month], from: today)
-        components.day = day
-        guard var target = calendar.date(from: components) else { return nil }
-        if target < today, let next = calendar.date(byAdding: .month, value: 1, to: target) {
-            target = next
+        let month = LifeCalendar.startOfMonth(today)
+
+        func target(in monthStart: Date) -> Date? {
+            guard let days = calendar.range(of: .day, in: .month, for: monthStart) else { return nil }
+            return calendar.date(byAdding: .day, value: min(day, days.count) - 1, to: monthStart)
         }
-        return daysBetween(today, target)
+
+        guard let thisMonth = target(in: month) else { return nil }
+        if thisMonth >= today { return thisMonth }
+        guard let nextMonth = calendar.date(byAdding: .month, value: 1, to: month) else { return nil }
+        return target(in: nextMonth)
     }
 }

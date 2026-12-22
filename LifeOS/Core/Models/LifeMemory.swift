@@ -1,7 +1,7 @@
 import Foundation
 
 /// 暮らしメモリー：生活の周期や忘れやすいことを覚えておく。
-/// 一人で使うときに特に役立つ機能（v2 仕様 6）。
+/// このiPhoneに保存する、個人の繰り返しの目安。
 ///
 /// Calm Future 第3段階で、記録（前回・誰が対応したか）・季節による変化・提案を採用／スキップした履歴を
 /// 持てるようにした。どれも以前の保存データには無いため Optional（無ければ従来どおりの動き）。
@@ -60,6 +60,108 @@ enum MemoryAction: Hashable, Codable {
     case addToTodo(String)
     /// お知らせだけ
     case notifyOnly
+}
+
+struct LifeMemoryDraft {
+    enum Frequency: String, CaseIterable {
+        case interval, monthly, weekly
+
+        var title: String {
+            switch self {
+            case .interval: "前回からの日数"
+            case .monthly: "毎月の決まった日"
+            case .weekly: "毎週の決まった曜日"
+            }
+        }
+    }
+
+    enum Action: String, CaseIterable {
+        case notice, todo, shopping, saturday
+
+        var title: String {
+            switch self {
+            case .notice: "今日に表示するだけ"
+            case .todo: "やることに追加できる"
+            case .shopping: "買い物に追加できる"
+            case .saturday: "土曜日の家事に追加できる"
+            }
+        }
+    }
+
+    var title = ""
+    var frequency: Frequency = .interval
+    var startDate: Date
+    var intervalDays = 30
+    var monthDay = 1
+    var noticeDays = 0
+    var weekdays: Set<Int> = []
+    var action: Action = .notice
+    var actionTitle = ""
+
+    init(memory: LifeMemory? = nil, now: Date) {
+        startDate = LifeCalendar.startOfDay(now)
+        guard let memory else { return }
+        title = memory.title
+
+        switch memory.rule {
+        case let .sinceLast(lastDate, dueAfterDays):
+            startDate = lastDate
+            intervalDays = dueAfterDays
+        case let .monthlyDay(day, noticeDaysBefore):
+            frequency = .monthly
+            monthDay = day
+            noticeDays = noticeDaysBefore
+        case let .weekdays(values):
+            frequency = .weekly
+            weekdays = Set(values.filter { (1...7).contains($0) })
+        }
+
+        switch memory.action {
+        case .notifyOnly: break
+        case let .addToTodo(name): (action, actionTitle) = (.todo, name)
+        case let .addToShopping(name): (action, actionTitle) = (.shopping, name)
+        case let .addOnSaturday(name): (action, actionTitle) = (.saturday, name)
+        }
+        if actionTitle == title { actionTitle = "" }
+    }
+
+    var validationMessage: String? {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "名前を入力してください。" }
+        if frequency == .weekly, !weekdays.contains(where: (1...7).contains) {
+            return "曜日を1つ以上選んでください。"
+        }
+        if frequency == .interval, !(1...3_650).contains(intervalDays) { return "日数は1〜3,650日で指定してください。" }
+        if frequency == .monthly, !(1...31).contains(monthDay) || !(0...7).contains(noticeDays) {
+            return "日付と何日前に表示するかを確認してください。"
+        }
+        return nil
+    }
+
+    func applying(to existing: LifeMemory?) -> LifeMemory? {
+        guard validationMessage == nil else { return nil }
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let itemTitle = actionTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = itemTitle.isEmpty ? name : itemTitle
+        let rule: MemoryRule
+        switch frequency {
+        case .interval: rule = .sinceLast(lastDate: startDate, dueAfterDays: intervalDays)
+        case .monthly: rule = .monthlyDay(day: monthDay, noticeDaysBefore: noticeDays)
+        case .weekly: rule = .weekdays(weekdays.filter { (1...7).contains($0) }.sorted())
+        }
+        let resultAction: MemoryAction
+        switch action {
+        case .notice: resultAction = .notifyOnly
+        case .todo: resultAction = .addToTodo(label)
+        case .shopping: resultAction = .addToShopping(label)
+        case .saturday: resultAction = .addOnSaturday(label)
+        }
+        var memory = existing ?? LifeMemory(title: name, rule: rule, action: resultAction)
+        if memory.rule != rule { memory.hiddenUntil = nil }
+        memory.title = name
+        memory.rule = rule
+        memory.action = resultAction
+        return memory
+    }
 }
 
 /// 実施・購入した記録（暮らしメモリーから追加した項目を完了したときに残す）

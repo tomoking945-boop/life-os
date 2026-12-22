@@ -68,6 +68,7 @@
 - [カレンダーの週表示（Build 40）](docs/BUILD_40_WEEKLY_CALENDAR.md)
 - [買い物・ToDoの編集と献立（Build 41）](docs/BUILD_41_EDITING_AND_MEAL_PLANNING.md)
 - [なんでも追加の音声入力（Build 42）](docs/BUILD_42_QUICK_ADD_VOICE.md)
+- [暮らしメモリーの登録・編集・削除（Build 43）](docs/BUILD_43_LIFE_MEMORY.md)
 
 ## UIプロトタイプの動かし方
 

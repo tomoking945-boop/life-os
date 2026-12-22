@@ -366,8 +366,11 @@ final class TodayViewModel {
     /// 今日画面に出す件数の上限（情報を詰め込みすぎない）
     private let memoryLimit = 2
 
+    var showsMemorySection: Bool { appState.effectiveScope.includes(.personal) }
+
     private var dueMemories: [LifeMemory] {
-        store.memories.filter { LifeMemoryEvaluator.isDue($0, now: now) }
+        guard showsMemorySection else { return [] }
+        return store.memories.filter { LifeMemoryEvaluator.isDue($0, now: now) }
     }
 
     var visibleMemories: [LifeMemory] { Array(dueMemories.prefix(memoryLimit)) }

@@ -68,7 +68,7 @@ struct TodayView: View {
                 if viewModel.showsInviteCard {
                     inviteCard
                 }
-                if !viewModel.visibleMemories.isEmpty {
+                if viewModel.showsMemorySection {
                     memorySection
                 }
 
@@ -524,7 +524,7 @@ struct TodayView: View {
                 Spacer(minLength: LifeSpacing.xs)
                 NavigationLink(value: TodayRoute.memories) {
                     HStack(spacing: LifeSpacing.xxs) {
-                        Text(viewModel.hasMoreMemories ? "ほかも見る" : "すべて見る")
+                        Text(viewModel.hasMoreMemories ? "ほかも見る" : "管理")
                         Image(systemName: "chevron.right")
                             .accessibilityHidden(true)
                     }
@@ -533,10 +533,12 @@ struct TodayView: View {
                     .frame(minHeight: LifeSpacing.minTapTarget)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(viewModel.hasMoreMemories ? "ほかのメモリーも見る" : "暮らしメモリーをすべて見る")
+                .accessibilityLabel(viewModel.hasMoreMemories ? "ほかのメモリーも見る" : "暮らしメモリーを管理")
             }
 
-            if dynamicTypeSize.isAccessibilitySize {
+            if viewModel.visibleMemories.isEmpty {
+                EmptyView()
+            } else if dynamicTypeSize.isAccessibilitySize {
                 // 文字が大きいときは横スクロールにせず、縦に並べる
                 VStack(alignment: .leading, spacing: LifeSpacing.sm) {
                     ForEach(viewModel.visibleMemories) { memory in

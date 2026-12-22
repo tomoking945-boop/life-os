@@ -241,6 +241,7 @@ final class LifeStore {
     /// 何も渡さなければ今の値。保存の形は変えていない）
     private func snapshot(
         items: [LifeItem]? = nil,
+        memories: [LifeMemory]? = nil,
         expenses: [Expense]? = nil,
         lineItems: [Expense.ID: [ExpenseLineItem]]? = nil,
         monthlyBudgets: [String: MonthlyBudgetPlan]? = nil,
@@ -261,7 +262,7 @@ final class LifeStore {
             budget: budget,
             lists: lists,
             inbox: inbox,
-            memories: memories,
+            memories: memories ?? self.memories,
             choreTemplates: choreTemplates,
             autopilot: autopilot,
             frequentPurchases: frequentPurchases,
@@ -1294,6 +1295,34 @@ final class LifeStore {
     }
 
     // MARK: - 暮らしメモリー
+
+    @discardableResult
+    func saveMemory(_ draft: LifeMemoryDraft, editing id: LifeMemory.ID? = nil) -> Bool {
+        let index = id.flatMap { id in memories.firstIndex { $0.id == id } }
+        if id != nil && index == nil { return false }
+        guard let memory = draft.applying(to: index.map { memories[$0] }) else { return false }
+        var next = memories
+        if let index {
+            next[index] = memory
+        } else {
+            next.append(memory)
+        }
+        return replaceMemories(next)
+    }
+
+    @discardableResult
+    func deleteMemory(_ id: LifeMemory.ID) -> Bool {
+        guard let index = memories.firstIndex(where: { $0.id == id }) else { return false }
+        var next = memories
+        next.remove(at: index)
+        return replaceMemories(next)
+    }
+
+    private func replaceMemories(_ next: [LifeMemory]) -> Bool {
+        if persists && !LocalStorage.save(snapshot(memories: next), to: Self.fileName) { return false }
+        memories = next
+        return true
+    }
 
     /// 指定日時まで今日画面に出さない
     func hideMemory(_ id: LifeMemory.ID, until date: Date) {
