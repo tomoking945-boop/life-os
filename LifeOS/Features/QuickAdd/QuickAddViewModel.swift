@@ -93,11 +93,12 @@ final class QuickAddViewModel {
         return true
     }
 
-    func appendVoiceTranscript(_ transcript: String) {
-        let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+    func appendImportedText(_ importedText: String, destination: SaveDestination? = nil) {
+        let text = importedText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         if inputText.last?.isWhitespace == false { inputText += "\n" }
         inputText += text
+        if let destination { self.destination = destination }
     }
 
     /// 「すぐ追加」：整理せず、入力欄の内容をそのまま指定の種類で今日に1件追加する。

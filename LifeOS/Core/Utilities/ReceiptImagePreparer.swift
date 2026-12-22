@@ -60,6 +60,14 @@ enum ReceiptImagePreparer {
         return PreparedReceiptImage(data: encoded, pixelWidth: image.width, pixelHeight: image.height, isPerspectiveCorrected: corrected)
     }
 
+    /// 画像を展開せず、長い辺のピクセル数を読む。
+    static func longestSide(in data: Data) -> Int? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+            return nil
+        }
+        return longestSide(source)
+    }
+
     /// 元の写真の長い辺（向きを直す前の値。縦横どちらでも長い方）
     private static func longestSide(_ source: CGImageSource) -> Int? {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],

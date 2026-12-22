@@ -22,7 +22,7 @@ final class Build42QuickAddVoiceTests: XCTestCase {
         capture.report?(.transcript("牛乳とティッシュ", isFinal: true))
         XCTAssertEqual(voice.phase, .review)
 
-        viewModel.appendVoiceTranscript(try XCTUnwrap(voice.takeTranscript()))
+        viewModel.appendImportedText(try XCTUnwrap(voice.takeTranscript()))
         XCTAssertEqual(viewModel.inputText, "牛乳とティッシュ")
         XCTAssertNotNil(viewModel.understanding)
         XCTAssertTrue(store.items.isEmpty)
@@ -34,8 +34,8 @@ final class Build42QuickAddVoiceTests: XCTestCase {
     func testAppendingPreservesTypedDraftAndIgnoresBlankResult() {
         let viewModel = QuickAddViewModel(store: .empty())
         viewModel.inputText = "牛乳"
-        viewModel.appendVoiceTranscript(" ティッシュ \n")
-        viewModel.appendVoiceTranscript(" \n")
+        viewModel.appendImportedText(" ティッシュ \n")
+        viewModel.appendImportedText(" \n")
         XCTAssertEqual(viewModel.inputText, "牛乳\nティッシュ")
         XCTAssertEqual(viewModel.destination, .personal)
     }

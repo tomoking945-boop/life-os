@@ -1,4 +1,5 @@
 import AVFAudio
+import PhotosUI
 import SwiftUI
 
 /// なんでも追加（Bottom Sheet）。
@@ -7,6 +8,8 @@ import SwiftUI
 struct QuickAddSheet: View {
     @State private var viewModel: QuickAddViewModel
     @State private var voice = QuickAddVoiceInput(capture: OnDeviceQuickAddSpeechCapture())
+    @State private var photo = QuickAddPhotoInput()
+    @State private var selectedPhoto: PhotosPickerItem?
     @Environment(\.dismiss) private var dismiss
     @Environment(AppState.self) private var appState
     @Environment(\.scenePhase) private var scenePhase
@@ -22,6 +25,8 @@ struct QuickAddSheet: View {
         _viewModel = State(initialValue: QuickAddViewModel(store: store))
     }
 
+    private var isImportActive: Bool { voice.isActive || photo.isActive }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -29,6 +34,7 @@ struct QuickAddSheet: View {
                     header
                     inputField
                     voiceStatus
+                    photoStatus
 
                     Group {
                         if let understanding = viewModel.understanding {
@@ -46,7 +52,7 @@ struct QuickAddSheet: View {
                         actions
                         typeSection
                     }
-                    .disabled(voice.isActive)
+                    .disabled(isImportActive)
                 }
                 .padding(.horizontal, LifeSpacing.screenHorizontal)
                 .padding(.vertical, LifeSpacing.lg)
@@ -92,10 +98,18 @@ struct QuickAddSheet: View {
                 Text("支出は「ランチ 1200」のように、品目と金額を入力してください。")
             }
         }
-        .onDisappear { voice.cancel() }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            selectedPhoto = nil
+            guard !isImportActive else { return }
+            isInputFocused = false
+            voice.cancel()
+            photo.start { try await item.loadTransferable(type: Data.self) }
+        }
+        .onDisappear { cancelImports() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
-                voice.cancel()
+                cancelImports()
             } else if phase == .inactive {
                 voice.interrupted()
             }
@@ -105,6 +119,12 @@ struct QuickAddSheet: View {
                 voice.interrupted()
             }
         }
+    }
+
+    private func cancelImports() {
+        selectedPhoto = nil
+        voice.cancel()
+        photo.cancel()
     }
 
     // MARK: - 見出し・入力
@@ -134,26 +154,75 @@ struct QuickAddSheet: View {
                 .foregroundStyle(LifeColors.text)
                 .lineLimit(2...5)
                 .focused($isInputFocused)
-                .disabled(voice.isActive)
                 .accessibilityLabel("何でも入力してください")
             Button {
                 isInputFocused = false
+                photo.cancel()
                 voice.start()
             } label: {
-                Image(systemName: "mic")
-                    .font(LifeTypography.body)
-                    .foregroundStyle(LifeColors.secondaryText)
-                    .frame(width: LifeSpacing.minTapTarget, height: LifeSpacing.minTapTarget)
-                    .contentShape(Rectangle())
+                importIcon("mic")
             }
             .buttonStyle(.plain)
-            .disabled(voice.isActive)
             .accessibilityLabel("音声入力")
+            PhotosPicker(selection: $selectedPhoto, matching: .images, preferredItemEncoding: .current) {
+                importIcon("photo")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("写真から文字を読む")
+            .accessibilityHint("スクリーンショットや写真を1枚選びます")
         }
+        .disabled(isImportActive)
         .padding(.leading, LifeSpacing.md)
         .padding(.vertical, LifeSpacing.xs)
         .padding(.trailing, LifeSpacing.xxs)
         .lifeGlassSurface(cornerRadius: LifeRadius.field)
+    }
+
+    private func importIcon(_ image: String) -> some View {
+        Image(systemName: image)
+            .font(LifeTypography.body)
+            .foregroundStyle(LifeColors.secondaryText)
+            .frame(width: LifeSpacing.minTapTarget, height: LifeSpacing.minTapTarget)
+            .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var photoStatus: some View {
+        @Bindable var photo = photo
+        if photo.isActive {
+            VStack(alignment: .leading, spacing: LifeSpacing.sm) {
+                if photo.phase == .reading {
+                    ProgressView("このiPhoneで文字を読み取っています")
+                } else {
+                    Text("読み取った文字")
+                        .font(LifeTypography.bodyEmphasis)
+                    Text(photo.wasTruncated
+                         ? "先頭6,000文字を表示しています。必要な内容を確認してください。"
+                         : "必要な部分だけ残して入力欄に入れられます。")
+                        .font(LifeTypography.footnote)
+                        .foregroundStyle(LifeColors.secondaryText)
+                    TextEditor(text: $photo.draft)
+                        .font(LifeTypography.body)
+                        .frame(minHeight: 132, idealHeight: 160, maxHeight: 210)
+                        .accessibilityLabel("読み取った文字を編集")
+                    LifeButton("入力欄に入れる", systemImage: "text.insert") {
+                        if let text = photo.takeDraft() {
+                            viewModel.appendImportedText(text, destination: .initial)
+                        }
+                    }
+                    .disabled(!photo.canUseDraft)
+                }
+                LifeButton("キャンセル", systemImage: "xmark", kind: .secondary) { photo.cancel() }
+            }
+            .padding(LifeSpacing.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .lifeSurface(.suggestion)
+        } else if let notice = photo.notice {
+            Text(notice)
+                .font(LifeTypography.callout)
+                .foregroundStyle(LifeColors.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     @ViewBuilder
@@ -186,7 +255,7 @@ struct QuickAddSheet: View {
                     }
                 } else if voice.phase == .review {
                     LifeButton("入力欄に入れる", systemImage: "text.insert") {
-                        if let text = voice.takeTranscript() { viewModel.appendVoiceTranscript(text) }
+                        if let text = voice.takeTranscript() { viewModel.appendImportedText(text) }
                     }
                 }
                 LifeButton("キャンセル", systemImage: "xmark", kind: .secondary) { voice.cancel() }
