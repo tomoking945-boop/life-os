@@ -6,7 +6,9 @@ struct CalendarWeekView: View {
     let onSelectDay: (Date) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LifeSpacing.sm) {
+        let days = viewModel.weekDays
+        let sharedDaysOff = days.filter(\.isSharedDayOff)
+        return VStack(alignment: .leading, spacing: LifeSpacing.sm) {
             HStack {
                 weekNavigationButton("前の週", symbol: "chevron.left", action: viewModel.showPreviousWeek)
                 Text(viewModel.weekTitle)
@@ -19,8 +21,12 @@ struct CalendarWeekView: View {
                 weekNavigationButton("次の週", symbol: "chevron.right", action: viewModel.showNextWeek)
             }
 
+            if !sharedDaysOff.isEmpty {
+                sharedDaysOffSummary(sharedDaysOff)
+            }
+
             LazyVStack(alignment: .leading, spacing: LifeSpacing.xs) {
-                ForEach(viewModel.weekDays) { day in
+                ForEach(days) { day in
                     LifeDivider()
                     daySection(day)
                 }
@@ -30,6 +36,24 @@ struct CalendarWeekView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .lifeSurface(.sunken, cornerRadius: LifeRadius.band)
         .accessibilityIdentifier("calendar.week")
+    }
+
+    private func sharedDaysOffSummary(_ days: [CalendarWeekDay]) -> some View {
+        VStack(alignment: .leading, spacing: LifeSpacing.xxs) {
+            Label("ふたりの休みが合う日", systemImage: "person.2")
+                .font(LifeTypography.bodyEmphasis)
+                .foregroundStyle(LifeColors.text)
+                .accessibilityAddTraits(.isHeader)
+            Text(days.map { LifeFormatters.shortDate($0.date) }.joined(separator: "、"))
+                .font(LifeTypography.callout)
+                .foregroundStyle(LifeColors.secondaryText)
+                .accessibilityLabel(days.map { LifeFormatters.spokenDate($0.date) }.joined(separator: "、"))
+        }
+        .padding(LifeSpacing.sm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .lifeSurface(.normal, cornerRadius: LifeRadius.field)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("calendar.sharedDaysOff")
     }
 
     private func weekNavigationButton(_ label: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -52,11 +76,19 @@ struct CalendarWeekView: View {
                 onSelectDay(day.date)
             } label: {
                 HStack(spacing: LifeSpacing.xs) {
-                    Text(LifeFormatters.headerDate(day.date))
-                        .font(LifeTypography.bodyEmphasis)
-                    if isToday {
-                        Text("今日")
-                            .font(LifeTypography.caption)
+                    VStack(alignment: .leading, spacing: LifeSpacing.xxs) {
+                        HStack(spacing: LifeSpacing.xs) {
+                            Text(LifeFormatters.headerDate(day.date))
+                                .font(LifeTypography.bodyEmphasis)
+                            if isToday {
+                                Text("今日")
+                                    .font(LifeTypography.caption)
+                            }
+                        }
+                        if day.isSharedDayOff {
+                            Label("ふたりとも休み", systemImage: "person.2")
+                                .font(LifeTypography.caption)
+                        }
                     }
                     Spacer(minLength: LifeSpacing.xs)
                     Image(systemName: "chevron.right")
@@ -67,7 +99,8 @@ struct CalendarWeekView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(LifeFormatters.spokenDate(day.date) + (isToday ? "、今日" : ""))
+            .accessibilityLabel(LifeFormatters.spokenDate(day.date) + (isToday ? "、今日" : "")
+                                + (day.isSharedDayOff ? "、ふたりとも休み" : ""))
             .accessibilityHint("その日の予定一覧を開きます")
             .accessibilityAddTraits(isSelected ? [.isSelected, .isHeader] : [.isHeader])
 

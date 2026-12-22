@@ -152,6 +152,7 @@ enum CalendarDisplayMode: CaseIterable {
 struct CalendarWeekDay: Identifiable {
     let date: Date
     let events: [LifeItem]
+    let isSharedDayOff: Bool
     var id: Date { date }
 }
 
@@ -261,10 +262,36 @@ final class CalendarViewModel {
     /// 週の一覧には予定だけを出す。その日の詳しい一覧は、従来どおりToDoなども表示する。
     var weekDays: [CalendarWeekDay] {
         let scope = appState.effectiveScope
-        return weekDates.map { date in
+        let dates = weekDates
+        let daysOff = sharedDaysOff(in: dates)
+        return dates.map { date in
             let events = store.items(on: date, scope: scope).filter { $0.kind == .event }
-            return CalendarWeekDay(date: date, events: events)
+            return CalendarWeekDay(date: date, events: events, isSharedDayOff: daysOff.contains(date))
         }
+    }
+
+    /// ふたりがそれぞれ共有した、同期済みの終日の「休み」を数える。
+    private func sharedDaysOff(in dates: [Date]) -> Set<Date> {
+        guard showsScopeFilter, appState.effectiveScope.includes(.shared) else { return [] }
+        let days = Set(dates)
+        let confirmed = store.confirmedHouseholdEventIDs
+        let registrants = store.householdRegistrants
+        var daysOff: [Date: Set<ItemRegistrant>] = [:]
+        var workDays: Set<Date> = []
+
+        for event in store.householdEvents {
+            guard event.ownership == .shared, let kind = event.scheduleKind, kind != .regular else { continue }
+            let day = LifeCalendar.startOfDay(event.displayDate)
+            guard days.contains(day) else { continue }
+            if kind == .work || kind == .afterNight {
+                workDays.insert(day)
+            } else if kind == .dayOff, !event.hasTime, confirmed.contains(event.id),
+                      let registrant = registrants[event.id], registrant != .unknown {
+                daysOff[day, default: []].insert(registrant)
+            }
+        }
+
+        return Set(daysOff.keys.filter { daysOff[$0] == [.me, .partner] && !workDays.contains($0) })
     }
 
     func showPreviousWeek() {

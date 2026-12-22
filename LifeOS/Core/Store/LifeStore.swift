@@ -113,6 +113,8 @@ final class LifeStore {
     @ObservationIgnored private var lastHouseholdSnapshotIDs: Set<LifeItem.ID> = []
     /// 共有項目を最初に登録した人（Build 19。起動中だけ。UID は持たない。life-store.json には保存しない）
     private(set) var householdRegistrants: [LifeItem.ID: ItemRegistrant] = [:]
+    /// 共有カレンダーで受信済みの予定を、送信待ちの予定と区別する。端末には保存しない。
+    private(set) var confirmedHouseholdEventIDs: Set<LifeItem.ID> = []
 
     /// 端末内に保存する形
     /// v2 で追加した項目は、以前の保存データには無いため Optional（無ければ Mock の例で始める）
@@ -1060,7 +1062,10 @@ final class LifeStore {
         if registrants != householdRegistrants {
             householdRegistrants = registrants
         }
-        let confirmed = Set(snapshots.filter(\.isConfirmed).map(\.item.id))
+        let confirmedItems = snapshots.filter(\.isConfirmed).map(\.item)
+        let confirmedEvents = Set(confirmedItems.filter { $0.kind == .event && !hidden.contains($0.id) }.map(\.id))
+        if confirmedHouseholdEventIDs != confirmedEvents { confirmedHouseholdEventIDs = confirmedEvents }
+        let confirmed = Set(confirmedItems.map(\.id))
         removeConvertedLocalItems(confirmed)
         // Build 17：前の起動で消せなかった共有の予定がまだサーバーにある：この起動で1回だけ、もう一度消す
         retryPersonalConversionDeletes(confirmed.intersection(hidden))
@@ -1097,6 +1102,7 @@ final class LifeStore {
         pendingHouseholdCreates = [:]
         lastHouseholdSnapshotIDs = []
         if !householdRegistrants.isEmpty { householdRegistrants = [:] }
+        if !confirmedHouseholdEventIDs.isEmpty { confirmedHouseholdEventIDs = [] }
         guard !householdItems.isEmpty else { return }
         householdItems = []
     }
