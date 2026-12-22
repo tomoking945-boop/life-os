@@ -13,6 +13,7 @@ struct InboxView: View {
 
     @State private var newText = ""
     @FocusState private var isFieldFocused: Bool
+    @FocusState private var isSearchFocused: Bool
 
     init(store: LifeStore) {
         self.store = store
@@ -23,24 +24,34 @@ struct InboxView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: LifeSpacing.xl) {
                 header
-                addField
+                if !viewModel.isSelecting { addField }
+                if !viewModel.items.isEmpty || viewModel.isSearching { searchField }
 
-                if viewModel.items.isEmpty {
-                    LifeEmptyState(systemImage: "tray", title: "Inboxは空です", message: "すっきりしています。")
+                if viewModel.visibleItems.isEmpty {
+                    LifeEmptyState(
+                        systemImage: viewModel.isSearching ? "magnifyingglass" : "tray",
+                        title: viewModel.isSearching ? "一致するメモがありません" : "Inboxは空です"
+                    )
                         .padding(LifeSpacing.cardPadding)
                         .frame(maxWidth: .infinity)
                         .lifeSurface(.sunken, cornerRadius: LifeRadius.band)
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         LifeDivider()
-                        ForEach(viewModel.items) { item in
-                            memoRow(item)
+                        ForEach(viewModel.visibleItems) { item in
+                            if viewModel.isSelecting {
+                                selectionRow(item)
+                            } else {
+                                memoRow(item)
+                            }
                             LifeDivider()
                         }
                     }
-                    Text("メモを長押しすると削除できます。")
-                        .font(LifeTypography.footnote)
-                        .foregroundStyle(LifeColors.secondaryText)
+                    if !viewModel.isSelecting {
+                        Text("メモを長押しすると削除できます。")
+                            .font(LifeTypography.footnote)
+                            .foregroundStyle(LifeColors.secondaryText)
+                    }
                 }
             }
             .padding(.horizontal, LifeSpacing.screenHorizontal)
@@ -50,10 +61,13 @@ struct InboxView: View {
         .background(LifeAmbientBackground(timeOfDay: appState.ambientPreview ?? LifeTimeOfDay(date: LifeCalendar.now)))
         .navigationTitle("Inbox")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
         .tint(LifeColors.primary)
         .safeAreaInset(edge: .bottom) {
             LifeButton(viewModel.tidyUpButtonTitle, systemImage: "sparkles") {
-                viewModel.isTidyUpPresented = true
+                isSearchFocused = false
+                isFieldFocused = false
+                viewModel.openTidyUp()
             }
             .disabled(!viewModel.canTidyUp)
             .padding(.horizontal, LifeSpacing.screenHorizontal)
@@ -62,8 +76,8 @@ struct InboxView: View {
         .lifeFeedbackBanner($viewModel.feedback) {
             viewModel.performUndo()
         }
-        .sheet(isPresented: $viewModel.isTidyUpPresented) {
-            TidyUpView(store: store, edits: viewModel.edits, usageStyle: appState.usageStyle)
+        .sheet(item: $viewModel.tidyUpRequest, onDismiss: viewModel.keepVisibleSelections) { request in
+            TidyUpView(store: store, edits: viewModel.edits, usageStyle: appState.usageStyle, memoIDs: request.memoIDs)
                 .lifeSheetPresentation()
         }
         .sheet(item: $viewModel.editingEntry) { entry in
@@ -88,15 +102,95 @@ struct InboxView: View {
                 .tracking(LifeTypography.labelTracking)
                 .foregroundStyle(LifeColors.secondaryText)
                 .accessibilityHidden(true)
-            Text(viewModel.countText)
-                .font(LifeTypography.editorialTitle)
-                .foregroundStyle(LifeColors.text)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                Text(viewModel.countText)
+                    .font(LifeTypography.editorialTitle)
+                    .foregroundStyle(LifeColors.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: LifeSpacing.xs)
+                if viewModel.isSelecting || viewModel.canSelectItems {
+                    Button(viewModel.isSelecting ? "完了" : "選ぶ") {
+                        isFieldFocused = false
+                        isSearchFocused = false
+                        viewModel.toggleSelectionMode()
+                    }
+                    .font(LifeTypography.callout)
+                    .foregroundStyle(LifeColors.primary)
+                    .frame(minHeight: LifeSpacing.minTapTarget)
+                    .accessibilityLabel(viewModel.isSelecting ? "メモの選択を終了" : "整理するメモを選ぶ")
+                }
+            }
             Text("思いついたことを、そのまま置いておく場所です。整理はあとでまとめて。")
                 .font(LifeTypography.footnote)
                 .foregroundStyle(LifeColors.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: LifeSpacing.sm) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(LifeColors.secondaryText)
+                .accessibilityHidden(true)
+            TextField("Inboxのメモを検索", text: $viewModel.query)
+                .font(LifeTypography.body)
+                .focused($isSearchFocused)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { isSearchFocused = false }
+            if !viewModel.query.isEmpty {
+                Button {
+                    viewModel.query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(LifeColors.secondaryText)
+                        .frame(width: LifeSpacing.minTapTarget, height: LifeSpacing.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("検索をクリア")
+            }
+        }
+        .padding(.leading, LifeSpacing.md)
+        .padding(.trailing, LifeSpacing.xs)
+        .frame(minHeight: LifeSpacing.minTapTarget)
+        .lifeGlassSurface(cornerRadius: LifeRadius.field)
+    }
+
+    private func selectionRow(_ item: InboxItem) -> some View {
+        let postponed = viewModel.isPostponed(item)
+        let selected = viewModel.selectedIDs.contains(item.id)
+        return Button {
+            viewModel.toggleSelection(item.id)
+        } label: {
+            HStack(alignment: .top, spacing: LifeSpacing.sm) {
+                Image(systemName: postponed ? "moon" : selected ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(selected ? LifeColors.primary : LifeColors.secondaryText)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: LifeSpacing.xxs) {
+                    Text(item.text)
+                        .foregroundStyle(LifeColors.text)
+                    if let edit = item.edit, edit.title != item.text {
+                        Text(edit.title)
+                            .font(LifeTypography.footnote)
+                            .foregroundStyle(LifeColors.secondaryText)
+                    }
+                    if postponed {
+                        Text("後で")
+                            .font(LifeTypography.footnote)
+                            .foregroundStyle(LifeColors.secondaryText)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .font(LifeTypography.body)
+            .frame(minHeight: LifeSpacing.minTapTarget, alignment: .leading)
+            .padding(.vertical, LifeSpacing.xs)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(postponed)
+        .accessibilityValue(postponed ? "今回は整理の対象外" : selected ? "選択中" : "未選択")
     }
 
     private var addField: some View {

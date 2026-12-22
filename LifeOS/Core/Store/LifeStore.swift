@@ -243,6 +243,7 @@ final class LifeStore {
         items: [LifeItem]? = nil,
         inbox: [InboxItem]? = nil,
         memories: [LifeMemory]? = nil,
+        habits: [Habit]? = nil,
         expenses: [Expense]? = nil,
         lineItems: [Expense.ID: [ExpenseLineItem]]? = nil,
         monthlyBudgets: [String: MonthlyBudgetPlan]? = nil,
@@ -267,7 +268,7 @@ final class LifeStore {
             choreTemplates: choreTemplates,
             autopilot: autopilot,
             frequentPurchases: frequentPurchases,
-            habits: habits,
+            habits: habits ?? self.habits,
             suggestionDecisions: suggestionDecisions,
             warranties: warranties,
             warrantyAttachments: warrantyAttachments,
@@ -571,9 +572,15 @@ final class LifeStore {
     /// 毎日くり返す習慣としても登録する。習慣の id は項目と同じにして、「元に戻す」で項目と一緒に消せるようにする。
     /// 同じ名前の習慣がすでにあれば登録しない。
     private func registerHabits(from newItems: [LifeItem]) {
-        for item in newItems where item.isHabit && !habits.contains(where: { $0.title == item.title }) {
-            habits.append(Habit(id: item.id, title: item.title, startedAt: item.date))
+        habits = habitsAdding(newItems)
+    }
+
+    private func habitsAdding(_ newItems: [LifeItem]) -> [Habit] {
+        var updated = habits
+        for item in newItems where item.isHabit && !updated.contains(where: { $0.title == item.title }) {
+            updated.append(Habit(id: item.id, title: item.title, startedAt: item.date))
         }
+        return updated
     }
 
     /// 指定日に表示する項目（フィルター適用・時刻のあるものを先に、その後にタスク）
@@ -1272,6 +1279,31 @@ final class LifeStore {
         let updated = inbox + additions
         guard !persists || LocalStorage.save(snapshot(inbox: updated), to: Self.fileName) else { return false }
         inbox = updated
+        return true
+    }
+
+    func applyInboxMemos(_ ids: Set<InboxItem.ID>, adding newItems: [LifeItem]) -> Bool {
+        let updatedInbox = inbox.filter { !ids.contains($0.id) }
+        guard !ids.isEmpty, newItems.count == ids.count, inbox.count - updatedInbox.count == ids.count else { return false }
+        return saveInboxChanges(items: items + newItems, inbox: updatedInbox, habits: habitsAdding(newItems))
+    }
+
+    func undoInboxMemos(_ memos: [InboxItem], removing itemIDs: Set<LifeItem.ID>) -> Bool {
+        let existing = Set(inbox.map(\.id))
+        return saveInboxChanges(
+            items: items.filter { !itemIDs.contains($0.id) },
+            inbox: inbox + memos.filter { !existing.contains($0.id) },
+            habits: habits.filter { !itemIDs.contains($0.id) }
+        )
+    }
+
+    /// メモとそこから作った項目を一つの書き込みにする。失敗したときは、どちらも公開しない。
+    private func saveInboxChanges(items: [LifeItem], inbox: [InboxItem], habits: [Habit]) -> Bool {
+        if persists, !LocalStorage.save(snapshot(items: items, inbox: inbox, habits: habits), to: Self.fileName) { return false }
+        self.items = items
+        self.inbox = inbox
+        self.habits = habits
+        notifyItemObservers()
         return true
     }
 

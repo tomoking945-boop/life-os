@@ -43,16 +43,18 @@ final class TidyUpViewModel {
     /// - Parameters:
     ///   - edits: Inbox 画面で「修正」した理解（メモごと）
     ///   - usageStyle: 一人モードでは共有を前面に出さないため、すべて「自分」として整理する
+    ///   - memoIDs: 対象のメモ。nilのときは整理できる全件。
     init(
         store: LifeStore,
         now: Date = LifeCalendar.now,
         edits: [InboxItem.ID: InboxSuggestion] = [:],
-        usageStyle: UsageStyle = .shared
+        usageStyle: UsageStyle = .shared,
+        memoIDs: Set<InboxItem.ID>? = nil
     ) {
         self.store = store
         self.now = now
         let entries = store.inbox
-            .filter { $0.isReady(at: now) }
+            .filter { $0.isReady(at: now) && (memoIDs?.contains($0.id) ?? true) }
             .sorted { $0.createdAt < $1.createdAt }
             .map { memo -> TidyUpEntry in
                 var suggestion = edits[memo.id] ?? memo.edit ?? InboxClassifier.suggest(for: memo.text)
@@ -144,28 +146,32 @@ final class TidyUpViewModel {
     // MARK: - まとめて反映
 
     /// すべて反映（これまでの「全部OK」）：残っている候補をすべて追加し、Inbox から外す
-    func approveAll() {
+    @discardableResult
+    func approveAll() -> Bool {
+        let readyMemos = store.inbox.filter { $0.isReady(at: now) }
+        let readyIDs = Set(readyMemos.map(\.id))
+        entries.removeAll { !readyIDs.contains($0.id) }
+        guard !entries.isEmpty else { return true }
         let items = entries.map { $0.suggestion.makeItem(today: now) }
         let ids = Set(entries.map(\.id))
-        appliedMemos = store.inbox.filter { ids.contains($0.id) }
+        guard store.applyInboxMemos(ids, adding: items) else { return false }
+        appliedMemos = readyMemos.filter { ids.contains($0.id) }
         appliedEntries = entries
         appliedItemIDs = Set(items.map(\.id))
 
-        store.add(items)
-        store.removeFromInbox(ids)
         addedCount = items.count
         entries = []
         isFinished = true
+        return true
     }
 
     /// 反映したあとに出す「元に戻す」が使えるか
     var canUndoApply: Bool { isFinished && !appliedEntries.isEmpty }
 
     /// 元に戻す：追加した項目を取り除き、メモを Inbox に戻して、整理結果の画面に戻る
-    func undoApply() {
-        guard canUndoApply else { return }
-        store.removeItems(withIDs: appliedItemIDs)
-        store.restoreInbox(appliedMemos)
+    @discardableResult
+    func undoApply() -> Bool {
+        guard canUndoApply, store.undoInboxMemos(appliedMemos, removing: appliedItemIDs) else { return false }
         entries = appliedEntries
         appliedItemIDs = []
         appliedMemos = []
@@ -173,5 +179,6 @@ final class TidyUpViewModel {
         addedCount = 0
         isFinished = false
         isShowingSummary = true
+        return true
     }
 }

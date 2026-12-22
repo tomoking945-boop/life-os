@@ -1,13 +1,23 @@
 import Foundation
 import Observation
 
+struct InboxTidyUpRequest: Identifiable {
+    let id = UUID()
+    let memoIDs: Set<InboxItem.ID>
+}
+
 /// Inbox（Calm Future 第2段階：生活メモを一時的に置く静かなワークスペース）
 @Observable
 final class InboxViewModel {
     private let store: LifeStore
     private let now: Date
 
-    var isTidyUpPresented = false
+    var tidyUpRequest: InboxTidyUpRequest?
+    var query = "" {
+        didSet { keepVisibleSelections() }
+    }
+    private(set) var isSelecting = false
+    private(set) var selectedIDs: Set<InboxItem.ID> = []
     /// 修正中のメモ
     var editingEntry: TidyUpEntry?
     /// 「修正」で変えた理解（メモごと）。
@@ -34,14 +44,60 @@ final class InboxViewModel {
 
     var countText: String { "未整理 \(store.inbox.count)件" }
 
+    var isSearching: Bool { !ExpenseSearchText.normalized(query).isEmpty }
+
+    var visibleItems: [InboxItem] {
+        let needle = ExpenseSearchText.normalized(query)
+        guard !needle.isEmpty else { return items }
+        return items.filter { item in
+            ExpenseSearchText.normalized(item.text).contains(needle)
+                || item.edit.map { ExpenseSearchText.normalized($0.title).contains(needle) } == true
+        }
+    }
+
     /// おまかせ整理に出せる件数（「後で」にしたものは除く）
     var readyCount: Int {
         store.inbox.filter { $0.isReady(at: now) }.count
     }
 
-    var canTidyUp: Bool { readyCount > 0 }
+    private var visibleReadyIDs: Set<InboxItem.ID> {
+        Set(visibleItems.filter { $0.isReady(at: now) }.map(\.id))
+    }
 
-    var tidyUpButtonTitle: String { "まとめて整理（\(readyCount)件）" }
+    var tidyUpIDs: Set<InboxItem.ID> {
+        isSelecting ? visibleReadyIDs.intersection(selectedIDs) : visibleReadyIDs
+    }
+
+    var canSelectItems: Bool { !visibleReadyIDs.isEmpty }
+
+    var canTidyUp: Bool { !tidyUpIDs.isEmpty }
+
+    var tidyUpButtonTitle: String {
+        let count = tidyUpIDs.count
+        if isSelecting { return "選んだ\(count)件を整理" }
+        if isSearching { return "検索結果を整理（\(count)件）" }
+        return "まとめて整理（\(count)件）"
+    }
+
+    func toggleSelectionMode() {
+        isSelecting.toggle()
+        selectedIDs.removeAll()
+    }
+
+    func toggleSelection(_ id: InboxItem.ID) {
+        guard isSelecting, visibleReadyIDs.contains(id) else { return }
+        if !selectedIDs.insert(id).inserted { selectedIDs.remove(id) }
+    }
+
+    func openTidyUp() {
+        let ids = tidyUpIDs
+        guard !ids.isEmpty else { return }
+        tidyUpRequest = InboxTidyUpRequest(memoIDs: ids)
+    }
+
+    func keepVisibleSelections() {
+        if !selectedIDs.isEmpty { selectedIDs.formIntersection(visibleReadyIDs) }
+    }
 
     // MARK: - LifeOSの理解
 

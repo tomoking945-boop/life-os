@@ -5,11 +5,13 @@ import SwiftUI
 /// 「内容を確認」では、これまでどおり1件ずつ 修正・スキップ・後で ができる。反映後も元に戻せる。
 struct TidyUpView: View {
     @State private var viewModel: TidyUpViewModel
+    @State private var showsSaveError = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(store: LifeStore, edits: [InboxItem.ID: InboxSuggestion] = [:], usageStyle: UsageStyle = .shared) {
-        _viewModel = State(initialValue: TidyUpViewModel(store: store, edits: edits, usageStyle: usageStyle))
+    init(store: LifeStore, edits: [InboxItem.ID: InboxSuggestion] = [:], usageStyle: UsageStyle = .shared,
+         memoIDs: Set<InboxItem.ID>? = nil) {
+        _viewModel = State(initialValue: TidyUpViewModel(store: store, edits: edits, usageStyle: usageStyle, memoIDs: memoIDs))
     }
 
     var body: some View {
@@ -47,6 +49,11 @@ struct TidyUpView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 bottomButtons
+            }
+            .alert("Inboxの変更を保存できませんでした", isPresented: $showsSaveError) {
+                Button("閉じる", role: .cancel) {}
+            } message: {
+                Text("変更前の内容が残っています。もう一度お試しください。")
             }
             .sheet(item: $viewModel.editingEntry) { entry in
                 TidyUpEditView(entry: entry) { suggestion in
@@ -130,7 +137,7 @@ struct TidyUpView: View {
             )
             if viewModel.canUndoApply {
                 LifeCapsuleButton("元に戻す", systemImage: "arrow.uturn.backward") {
-                    animate { viewModel.undoApply() }
+                    animate { showsSaveError = !viewModel.undoApply() }
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityHint("追加した項目を取り消し、メモを Inbox に戻します")
@@ -200,7 +207,7 @@ struct TidyUpView: View {
                 LifeButton("閉じる", kind: .secondary) { dismiss() }
             } else {
                 LifeButton(viewModel.approveAllTitle, systemImage: "checkmark") {
-                    animate { viewModel.approveAll() }
+                    animate { showsSaveError = !viewModel.approveAll() }
                 }
                 if viewModel.isShowingSummary {
                     LifeButton("内容を確認", systemImage: "list.bullet", kind: .secondary) {
