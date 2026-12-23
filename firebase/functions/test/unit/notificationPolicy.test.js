@@ -19,8 +19,7 @@ const base = {
   updatedBy: 'alice',
 };
 
-// 2026-10-28（Build 8）：通知するのは共有の ToDo・買い物の追加と名前の変更だけ。予定・家事は通知しない
-// （予定・家事は Build 7 から新しく作れない。docs/SHARED_PUSH_NOTIFICATIONS.md）
+// Build 8 の ToDo・買い物と、Build 50 の予定の通知を確認する。
 
 const todoBase = { ...base, kind: 'todo', title: '書類を出す', hasTime: false };
 
@@ -34,11 +33,34 @@ test('Build 8：名前の変更は taskChanged（前後の空白・改行だけ�
   assert.equal(decide(todoBase, { ...todoBase, title: ' 書類を出す\n' }).notify, false);
 });
 
-test('Build 8：予定・家事は、追加しても日時を変えても通知しない', () => {
-  assert.equal(decide(null, base).notify, false);
-  assert.equal(decide(null, { ...base, kind: 'chore' }).notify, false);
-  const after = { ...base, date: { seconds: base.date.getTime() / 1000 + 3600, nanoseconds: 0 }, updatedBy: 'bob' };
-  assert.equal(decide(base, after).notify, false);
+test('家事は、追加しても日時を変えても通知しない', () => {
+  const chore = { ...base, kind: 'chore' };
+  assert.equal(decide(null, chore).notify, false);
+  const after = { ...chore, date: new Date('2026-10-13T10:30:00+09:00'), updatedBy: 'bob' };
+  assert.equal(decide(chore, after).notify, false);
+});
+
+test('共有予定は日時・終日の切り替え・勤務区分を変更すると通知候補になる', () => {
+  const timestamp = { toMillis: () => base.date.getTime() };
+  const before = { ...base, date: timestamp };
+  assert.equal(decide(before, { ...base, date: { toMillis: timestamp.toMillis } }).notify, false);
+  for (const change of [
+    { date: { toMillis: () => base.date.getTime() + 3600000 } },
+    { hasTime: false },
+    { scheduleKind: 'dayOff' },
+  ]) {
+    assert.deepEqual(decide(before, { ...before, ...change, updatedBy: 'bob' }), {
+      notify: true, type: 'eventChanged', actorUID: 'bob',
+    });
+  }
+  assert.equal(decide(base, { ...base, scheduleKind: 'regular', eventColor: 'blue', updatedBy: 'bob' }).notify, false);
+  assert.equal(decide(null, { ...base, updatedBy: undefined }).notify, false);
+});
+
+test('共有予定にはプレビューを許可した端末でも予定名や日時を含めない', () => {
+  assert.deepEqual(buildMessage('eventAdded', base, true), { title: 'くらしOS', body: 'わが家の予定が追加されました' });
+  assert.deepEqual(buildMessage('eventChanged', base, true), { title: 'くらしOS', body: 'わが家の予定が変更されました' });
+  assert.equal(buildMessage('eventChanged', base, false).body, buildMessage('eventChanged', base, true).body);
 });
 
 test('完了状態だけの変更は、初期値では通知しない（未完了に戻すのも通知しない）', () => {
@@ -62,7 +84,7 @@ test('共有できない種類（支払予定・習慣など）や、操作し�
   assert.equal(decide(null, { ...todoBase, updatedBy: undefined }).notify, false);
   assert.equal(decide(null, { ...todoBase, updatedBy: '' }).notify, false);
   assert.deepEqual(SHARED_KINDS, ['event', 'todo', 'chore', 'shopping']);
-  assert.deepEqual(NOTIFY_KINDS, ['todo', 'shopping']);
+  assert.deepEqual(NOTIFY_KINDS, ['todo', 'shopping', 'event']);
 });
 
 test('Build 8：内容の表示を許可していなければ、「わが家のToDoが更新されました」だけ（項目名を出さない）', () => {

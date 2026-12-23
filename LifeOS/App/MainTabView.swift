@@ -96,7 +96,7 @@ struct MainTabView: View {
                     .transition(.opacity)
             }
         }
-        // 共有の通知をタップした：「やること」（ToDo）・「買い物」を開く。項目は変えない
+        // 共有の通知をタップしたら、対象の画面を開く。項目は変えない
         .onAppear { openPendingPushRoute() }
         .onChange(of: pushRouter.pending) { openPendingPushRoute() }
         .task(id: auth.account != nil) {
@@ -159,6 +159,9 @@ extension MainTabView {
         case .tasks(let segment):
             appState.pendingTasksSegment = segment
             appState.selectedTab = .tasks
+        case .calendar:
+            if appState.scope == .mine { appState.scope = .all }
+            appState.selectedTab = .calendar
         }
     }
 }

@@ -3,7 +3,7 @@ import Observation
 
 // 共有の通知（プッシュ通知。2026-10-28 Build 8）。docs/SHARED_PUSH_NOTIFICATIONS.md
 //
-// - パートナーが「わが家で共有」の ToDo・買い物を追加・変更したとき、Cloud Function（onSharedItemWritten）が送る
+// - パートナーが共有の ToDo・買い物・予定を追加・変更したとき、Cloud Function（onSharedItemWritten）が送る
 // - 受け取るかどうかは、利用者が「わが家の設定」で決める（初期値はオフ）。通知の許可は、オンにしたときだけ求める（起動時には求めない）
 // - 登録するのは、サインインしていて、わが家に参加しているときだけ。保存先は自分の users/{uid}/devices/{deviceID} だけ
 // - 端末の ID は、アプリを入れるたびに作るランダムな ID（広告の識別子・端末固有の番号は使わない）
@@ -15,8 +15,12 @@ struct SharedPushPreferences: Codable, Equatable {
     var receives: Bool
     /// 通知に項目名を表示する（初期値オフ）
     var showsTitle: Bool
+    /// 古い設定ファイルに項目が無い場合も、予定の通知はオフ。
+    var receivesCalendarUpdates: Bool? = nil
     /// この端末（このインストール）を見分けるランダムな ID
     var deviceID: String
+
+    var calendarUpdatesEnabled: Bool { receivesCalendarUpdates == true }
 
     static func makeNew() -> SharedPushPreferences {
         SharedPushPreferences(receives: false, showsTitle: false, deviceID: UUID().uuidString)
@@ -75,6 +79,7 @@ protocol PushTokenProviding: AnyObject {
 struct PushDeviceRecord: Equatable {
     let token: String
     let showsPreview: Bool
+    let calendarUpdatesEnabled: Bool
 }
 
 /// 自分の users/{uid}/devices/{deviceID}（Firestore。テストでは偽物）
@@ -86,17 +91,19 @@ protocol PushDeviceRegistry: AnyObject {
 /// 通知をタップしたときに開く画面
 enum SharedPushRoute: Equatable {
     case tasks(TaskSegment)
+    case calendar
 
-    /// サーバーが送る種類（Functions の NotificationType と同じ）
-    static let knownTypes: Set<String> = ["taskAdded", "taskChanged", "completionChanged"]
+    private static let taskTypes: Set<String> = ["taskAdded", "taskChanged", "completionChanged"]
+    private static let calendarTypes: Set<String> = ["eventAdded", "eventChanged"]
 
     /// 通知の中の情報から開く画面を決める。共有の通知でなければ nil（ローカル通知など）
     init?(userInfo: [AnyHashable: Any]) {
-        guard let type = userInfo["type"] as? String, Self.knownTypes.contains(type),
+        guard let type = userInfo["type"] as? String,
               let kind = userInfo["kind"] as? String else { return nil }
         switch kind {
-        case "todo": self = .tasks(.today)
-        case "shopping": self = .tasks(.shopping)
+        case "todo" where Self.taskTypes.contains(type): self = .tasks(.today)
+        case "shopping" where Self.taskTypes.contains(type): self = .tasks(.shopping)
+        case "event" where Self.calendarTypes.contains(type): self = .calendar
         default: return nil
         }
     }
@@ -304,8 +311,20 @@ final class SharedPushService {
         guard preferences.receives else { return }
         preferences.showsTitle = isOn
         preferenceStore.save(preferences)
-        // 保存中・保存済みのトークンで、項目名の表示だけを書き直す（APNs・トークンの取り直しはしない）。
-        // 保存中なら、終わったあとに最新の設定を1回だけ保存する
+        await saveCurrentDevicePreferences()
+    }
+
+    @MainActor
+    func setReceivesCalendarUpdates(_ isOn: Bool) async {
+        guard preferences.receives else { return }
+        preferences.receivesCalendarUpdates = isOn
+        preferenceStore.save(preferences)
+        await saveCurrentDevicePreferences()
+    }
+
+    /// 保存中・保存済みのトークンを使い、端末の設定を書き直す。
+    @MainActor
+    private func saveCurrentDevicePreferences() async {
         if let token = inFlightRecord?.token ?? lastSavedRecord?.token {
             await saveDevice(token: token, retryingFailed: true)
         } else if hasRegistration || status == .registered {
@@ -446,7 +465,11 @@ final class SharedPushService {
     @MainActor
     private func saveDevice(token: String, retryingFailed: Bool) async {
         guard registry != nil else { return }
-        let record = PushDeviceRecord(token: token, showsPreview: preferences.showsTitle)
+        let record = PushDeviceRecord(
+            token: token,
+            showsPreview: preferences.showsTitle,
+            calendarUpdatesEnabled: preferences.calendarUpdatesEnabled
+        )
         if let inFlight = inFlightRecord {
             // 保存中：同じ内容（同じ世代）なら何もしない。保留も消す（最新の希望は、いま保存している内容）。
             // 違う内容・前の世代の保存中なら、最新の1件だけを覚える（上書き。配列に積まない）

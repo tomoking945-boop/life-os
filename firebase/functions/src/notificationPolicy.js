@@ -8,7 +8,8 @@
  * | 共有の ToDo・買い物の名前を変更         | する（taskChanged）      |
  * | 完了状態だけを変更                     | 初期値はしない           |
  * | 削除・あとで・もうやらない・そのほか     | しない                   |
- * | 予定・家事（Build 7 から新しく作れない） | しない                   |
+ * | 共有の予定の追加・名前・日時・区分の変更  | 予定の通知に同意した端末へ |
+ * | 家事                                  | しない                   |
  *
  * 個人項目は Firestore に存在しない（アプリが送らず、Security Rules も種類を限っている）ので、ここには来ない。
  * 操作した本人を除くのは宛先の選別（recipients.js）で行う。
@@ -17,12 +18,14 @@
 /** 共有できる種類（以前の仕様：予定・ToDo・家事・買い物）。Security Rules の項目の形と同じ一覧 */
 const SHARED_KINDS = Object.freeze(['event', 'todo', 'chore', 'shopping']);
 
-/** 通知する種類（Build 8：ToDo・買い物だけ。Build 14 で共有できるようになった予定は、プッシュ通知しない） */
-const NOTIFY_KINDS = Object.freeze(['todo', 'shopping']);
+/** 通知の対象。共有予定は宛先ごとに追加の同意を確認する。 */
+const NOTIFY_KINDS = Object.freeze(['todo', 'shopping', 'event']);
 
 const NotificationType = Object.freeze({
   taskAdded: 'taskAdded',
   taskChanged: 'taskChanged',
+  eventAdded: 'eventAdded',
+  eventChanged: 'eventChanged',
   completionChanged: 'completionChanged',
 });
 
@@ -39,6 +42,18 @@ function titleText(value) {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
 
+function dateMilliseconds(value) {
+  if (value instanceof Date) return value.getTime();
+  return typeof value?.toMillis === 'function' ? value.toMillis() : undefined;
+}
+
+function calendarDetailsChanged(before, after) {
+  return titleText(before.title) !== titleText(after.title)
+    || dateMilliseconds(before.date) !== dateMilliseconds(after.date)
+    || before.hasTime !== after.hasTime
+    || (before.scheduleKind ?? 'regular') !== (after.scheduleKind ?? 'regular');
+}
+
 /**
  * @param {object|null} before 変更前のドキュメント（追加なら null）
  * @param {object|null} after  変更後のドキュメント（削除なら null）
@@ -51,6 +66,12 @@ function decide(before, after, options = {}) {
   if (!NOTIFY_KINDS.includes(after.kind)) return none;
   const actorUID = typeof after.updatedBy === 'string' && after.updatedBy ? after.updatedBy : null;
   if (!actorUID) return none; // 誰の操作か分からないものは送らない
+
+  if (after.kind === 'event') {
+    if (!before) return { notify: true, type: NotificationType.eventAdded, actorUID };
+    if (calendarDetailsChanged(before, after)) return { notify: true, type: NotificationType.eventChanged, actorUID };
+    return none;
+  }
 
   if (!before) {
     return { notify: true, type: NotificationType.taskAdded, actorUID };
@@ -68,6 +89,7 @@ function decide(before, after, options = {}) {
 
 /**
  * 通知の文面。
+ * - 予定は追加・変更だけを知らせる。予定名・日時・区分は載せない。
  * - 内容の表示を許可していない端末：「わが家のToDoが更新されました」だけ（項目名・金額・メモなどは出さない）
  * - 許可した端末：「「洗剤を買う」が追加されました」のように、項目名だけ（40文字まで）
  * @param {string} type NotificationType
@@ -75,6 +97,8 @@ function decide(before, after, options = {}) {
  * @param {boolean} showsPreview 内容の表示を許可しているか
  */
 function buildMessage(type, item, showsPreview) {
+  if (type === NotificationType.eventAdded) return { title: 'くらしOS', body: 'わが家の予定が追加されました' };
+  if (type === NotificationType.eventChanged) return { title: 'くらしOS', body: 'わが家の予定が変更されました' };
   const label = item && KIND_LABELS[item.kind];
   const hidden = { title: 'くらしOS', body: label ? `わが家の${label}が更新されました` : GENERIC_BODY };
   if (!showsPreview) return hidden;

@@ -47,18 +47,17 @@ describe('Build 14：予定の共有（わが家の設定）', () => {
   });
 });
 
-describe('Build 14：予定はプッシュ通知しない（ToDo・買い物の通知は変えない）', () => {
-  it('通知する種類は ToDo・買い物だけのまま', () => {
-    assert.deepEqual(NOTIFY_KINDS, ['todo', 'shopping']);
-    assert.ok(!NOTIFY_KINDS.includes('event'));
+describe('Build 50：予定をプッシュ通知に追加する', () => {
+  it('共有の予定を追加し、ToDo・買い物の種類も維持する', () => {
+    assert.deepEqual(NOTIFY_KINDS, ['todo', 'shopping', 'event']);
   });
 
-  it('共有の予定の追加・名前の変更・日時の変更・削除では通知しない', () => {
-    assert.equal(decide(null, event).notify, false);
-    assert.equal(decide(event, { ...event, title: '歯医者（再診）', updatedBy: 'bob' }).notify, false);
-    assert.equal(decide(event, { ...event, date: new Date('2026-11-06T10:30:00+09:00'), updatedBy: 'bob' }).notify, false);
+  it('共有の予定の追加・名前や日時の変更を通知候補にし、削除では通知しない', () => {
+    assert.equal(decide(null, event).type, 'eventAdded');
+    assert.equal(decide(event, { ...event, title: '歯医者（再診）', updatedBy: 'bob' }).type, 'eventChanged');
+    assert.equal(decide(event, { ...event, date: new Date('2026-11-06T10:30:00+09:00'), updatedBy: 'bob' }).type, 'eventChanged');
     assert.equal(decide(event, null).notify, false);
-    assert.equal(decide(null, event, { notifyCompletion: true }).notify, false);
+    assert.equal(decide(event, { ...event, isCompleted: true }, { notifyCompletion: true }).notify, false);
   });
 
   it('ToDo・買い物の通知はこれまでどおり', () => {

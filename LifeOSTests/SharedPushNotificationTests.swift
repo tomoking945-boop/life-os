@@ -169,6 +169,37 @@ final class SharedPushServiceTests: XCTestCase {
         XCTAssertTrue(parts.tokens.autoInit)
     }
 
+    @MainActor
+    func testCalendarUpdatesRequireSeparateOptInAndUpdateTheRegisteredDevice() async throws {
+        let parts = make()
+        await parts.service.setReceivesCalendarUpdates(true)
+        XCTAssertFalse(parts.service.preferences.calendarUpdatesEnabled)
+
+        await parts.service.updateContext(isSignedIn: true, isJoined: true)
+        await parts.service.setReceives(true)
+        let id = parts.service.preferences.deviceID
+        XCTAssertFalse(try XCTUnwrap(parts.registry.documents[id]).calendarUpdatesEnabled)
+
+        await parts.service.setReceivesCalendarUpdates(true)
+        XCTAssertTrue(try XCTUnwrap(parts.registry.documents[id]).calendarUpdatesEnabled)
+        XCTAssertTrue(parts.store.stored?.calendarUpdatesEnabled == true)
+        XCTAssertFalse(try XCTUnwrap(parts.registry.documents[id]).showsPreview)
+
+        await parts.service.setReceivesCalendarUpdates(false)
+        XCTAssertFalse(try XCTUnwrap(parts.registry.documents[id]).calendarUpdatesEnabled)
+        XCTAssertEqual(parts.permission.requestCount, 1)
+        XCTAssertEqual(parts.registry.documents.count, 1)
+    }
+
+    func testStoredPreferencesWithoutCalendarSettingDecodeWithItOff() throws {
+        let data = Data(#"{"receives":true,"showsTitle":true,"deviceID":"saved-device"}"#.utf8)
+        let preferences = try JSONDecoder().decode(SharedPushPreferences.self, from: data)
+        XCTAssertTrue(preferences.receives)
+        XCTAssertTrue(preferences.showsTitle)
+        XCTAssertFalse(preferences.calendarUpdatesEnabled)
+        XCTAssertEqual(preferences.deviceID, "saved-device")
+    }
+
     /// 許可画面で拒否：オンにならず、登録しない。「設定を開く」を出す状態
     @MainActor
     func testDeniedPermission() async {
@@ -355,12 +386,15 @@ final class SharedPushRouteTests: XCTestCase {
         XCTAssertEqual(SharedPushRoute(userInfo: ["type": "taskAdded", "kind": "todo", "groupID": "g", "itemID": "i"]), .tasks(.today))
         XCTAssertEqual(SharedPushRoute(userInfo: ["type": "taskChanged", "kind": "shopping"]), .tasks(.shopping))
         XCTAssertEqual(SharedPushRoute(userInfo: ["type": "completionChanged", "kind": "todo"]), .tasks(.today))
+        XCTAssertEqual(SharedPushRoute(userInfo: ["type": "eventAdded", "kind": "event"]), .calendar)
+        XCTAssertEqual(SharedPushRoute(userInfo: ["type": "eventChanged", "kind": "event"]), .calendar)
     }
 
     /// 共有の通知でないもの（ローカル通知・形の違うもの）は、開く画面を決めない・クラッシュしない
     func testUnknownPayloadsAreIgnored() {
         XCTAssertNil(SharedPushRoute(userInfo: [:]))
-        XCTAssertNil(SharedPushRoute(userInfo: ["type": "eventAdded", "kind": "event"]))
+        XCTAssertNil(SharedPushRoute(userInfo: ["type": "eventAdded", "kind": "todo"]))
+        XCTAssertNil(SharedPushRoute(userInfo: ["type": "taskChanged", "kind": "event"]))
         XCTAssertNil(SharedPushRoute(userInfo: ["type": "taskAdded", "kind": "money"]))
         XCTAssertNil(SharedPushRoute(userInfo: ["type": 1, "kind": ["todo"]]))
         XCTAssertNil(SharedPushRoute(userInfo: ["type": "taskAdded"]))
@@ -372,6 +406,7 @@ final class SharedPushRouteTests: XCTestCase {
     /// アプリを開いているとき：共有の通知だけバナーを出す（ローカル通知はこれまでどおり出さない）
     func testForegroundPresentation() {
         XCTAssertTrue(SharedPushRouter.showsInForeground(userInfo: ["type": "taskAdded", "kind": "shopping"]))
+        XCTAssertTrue(SharedPushRouter.showsInForeground(userInfo: ["type": "eventChanged", "kind": "event"]))
         XCTAssertFalse(SharedPushRouter.showsInForeground(userInfo: [:]))
     }
 

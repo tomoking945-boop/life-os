@@ -75,6 +75,7 @@
 - [Inboxの検索と選んだメモの整理（Build 47）](docs/BUILD_47_INBOX_SEARCH_AND_SELECTION.md)
 - [共有カレンダーでふたりの休みが合う日を見る（Build 48）](docs/BUILD_48_SHARED_DAYS_OFF.md)
 - [配布版の Premium 案内と試作表示の整理（Build 49）](docs/BUILD_49_RELEASE_UI_CLEANUP.md)
+- [共有カレンダーの予定の通知（Build 50）](docs/BUILD_50_SHARED_CALENDAR_NOTIFICATIONS.md)
 
 ## UIプロトタイプの動かし方
 

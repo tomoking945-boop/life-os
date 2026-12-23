@@ -928,6 +928,8 @@ describe('共有の通知の端末（Build 8）', () => {
     await assertSucceeds(setDoc(ref, device()));
     await assertSucceeds(setDoc(ref, device({ fcmToken: 'fcm-token-new' })));
     await assertSucceeds(setDoc(ref, device({ showsPreview: true })));
+    await assertSucceeds(setDoc(ref, device({ calendarUpdatesEnabled: true })));
+    await assertSucceeds(setDoc(ref, device()));
     await assertSucceeds(getDoc(ref));
     await assertSucceeds(deleteDoc(ref));
   });
@@ -965,6 +967,7 @@ describe('共有の通知の端末（Build 8）', () => {
     await assertFails(setDoc(ref, device({ notificationsEnabled: 'yes' })));
     await assertFails(setDoc(ref, device({ sharedUpdatesEnabled: 1 })));
     await assertFails(setDoc(ref, device({ showsPreview: 'true' })));
+    await assertFails(setDoc(ref, device({ calendarUpdatesEnabled: 'true' })));
     await assertFails(setDoc(ref, device({ updatedAt: Timestamp.fromDate(new Date('2020-01-01T00:00:00Z')) })));
     const { fcmToken, ...withoutToken } = device();
     assert.equal(typeof fcmToken, 'string');

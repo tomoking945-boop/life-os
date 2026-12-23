@@ -7,7 +7,7 @@ import FirebaseFirestore
 /// 共有の通知を受け取る端末の文書（自分の users/{uid}/devices/{deviceID} だけ）。2026-10-28 Build 8
 ///
 /// - 書くのは Cloud Function（onSharedItemWritten）が使う決まった項目だけ：
-///   fcmToken・platform（ios）・notificationsEnabled・sharedUpdatesEnabled・showsPreview・updatedAt（サーバーの時刻）
+///   fcmToken・platform・notificationsEnabled・sharedUpdatesEnabled・showsPreview・calendarUpdatesEnabled・updatedAt
 /// - UID は Firebase Authentication から読んで場所を決めるだけ（画面・ログに出さない）
 /// - 端末の名前・広告の識別子・メール・項目名は書かない
 final class FirestoreDeviceRegistry: PushDeviceRegistry {
@@ -17,7 +17,7 @@ final class FirestoreDeviceRegistry: PushDeviceRegistry {
     }
 
     func save(deviceID: String, record: PushDeviceRecord) async throws {
-        let data: [String: Any] = [
+        var data: [String: Any] = [
             "fcmToken": record.token,
             "platform": "ios",
             "notificationsEnabled": true,
@@ -25,6 +25,8 @@ final class FirestoreDeviceRegistry: PushDeviceRegistry {
             "showsPreview": record.showsPreview,
             "updatedAt": FieldValue.serverTimestamp(),
         ]
+        // オフのときは以前と同じ項目だけを書き、上書きでオンの設定を消す。
+        if record.calendarUpdatesEnabled { data["calendarUpdatesEnabled"] = true }
         // 端末の中の Firestore の片付け（FirestoreLocalCacheRepair）が終わるまで待つ（2026-10-31）
         await FirestoreAccessGate.shared.waitUntilOpen()
         // 同じ端末 ID の文書をまるごと上書きする（トークンが新しくなっても1つのまま）

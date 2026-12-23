@@ -808,7 +808,7 @@ describe('共有更新の通知', () => {
     assert.equal((await db.collection(`groups/${GROUP}/notificationLog`).get()).size, 0, '通知の記録も作らない');
   });
 
-  it('Build 8：予定・家事は通知しない。名前の変更は通知する', async () => {
+  it('予定通知が未設定の端末には予定を通知しない。家事は通知せず、ToDoの名前変更は知らせる', async () => {
     await addMembersAndDevices();
     await db.doc(`groups/${GROUP}/items/item-7`).set(item(alice.uid, { kind: 'event', hasTime: true }));
     await db.doc(`groups/${GROUP}/items/item-8`).set(item(alice.uid, { kind: 'chore' }));
@@ -828,6 +828,30 @@ describe('共有更新の通知', () => {
     assert.ok(changed, '名前の変更が届かない');
     assert.deepEqual(changed.map((m) => m.data.type), ['taskChanged', 'taskChanged']);
     assert.deepEqual(changed.map((m) => m.token).sort(), ['token-alice-ipad', 'token-alice-iphone'], '変えた bob には送らない');
+  });
+
+  it('共有予定の追加と日時の変更を、オンにしたパートナーの端末にだけ知らせる', async () => {
+    await addMembersAndDevices();
+    const device = (uid, id) => db.doc(`users/${uid}/devices/${id}`);
+    await device(alice.uid, 'a1').update({ calendarUpdatesEnabled: true });
+    await device(bob.uid, 'b1').update({ calendarUpdatesEnabled: true, showsPreview: true });
+    await device(bob.uid, 'b2').update({ calendarUpdatesEnabled: true });
+    await device(carol.uid, 'c1').update({ calendarUpdatesEnabled: true });
+    const ref = db.doc(`groups/${GROUP}/items/shared-event`);
+    await ref.set(item(alice.uid, { kind: 'event', title: '非公開の予定名', hasTime: true }));
+
+    const added = await waitFor(async () => (await sentMessages()).find((message) => message.data.type === 'eventAdded'));
+    assert.ok(added, '追加の通知が届く');
+    assert.equal(added.notification.body, 'わが家の予定が追加されました');
+    assert.deepEqual(added.data, { kind: 'event', type: 'eventAdded' });
+
+    await db.doc(`groups/${GROUP}/notificationLog/shared-event`).update({ lastSentAt: Timestamp.fromMillis(Date.now() - 31000) });
+    await ref.update({ date: Timestamp.fromDate(new Date('2026-11-05T10:30:00+09:00')), updatedAt: FieldValue.serverTimestamp() });
+    const changed = await waitFor(async () => (await sentMessages()).find((message) => message.data.type === 'eventChanged'));
+    assert.ok(changed, '日時の変更が届く');
+    assert.equal(changed.notification.body, 'わが家の予定が変更されました');
+    assert.deepEqual(changed.data, { kind: 'event', type: 'eventChanged' });
+    assert.deepEqual((await sentMessages()).map((message) => message.token), ['token-bob', 'token-bob']);
   });
 
   it('Build 8：退出した人（メンバーでない人）には送らない。本人と同じトークンにも送らない', async () => {

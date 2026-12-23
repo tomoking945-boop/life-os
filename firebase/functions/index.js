@@ -244,14 +244,17 @@ exports.onSharedItemWritten = onDocumentWritten('groups/{groupID}/items/{itemID}
       })
   );
 
-  const recipients = selectRecipients({ memberUIDs, actorUID: decision.actorUID, devicesByUID });
+  const isCalendarEvent = after.kind === 'event';
+  const recipients = selectRecipients({
+    memberUIDs, actorUID: decision.actorUID, devicesByUID, requiresCalendarOptIn: isCalendarEvent,
+  });
   if (recipients.length === 0) return;
 
   const messages = recipients.map((recipient) => ({
     token: recipient.token,
     notification: buildMessage(decision.type, after, recipient.showsPreview),
-    // 通知をタップしたとき、アプリが「やること」「買い物」を開くための情報（項目名・UID は入れない）
-    data: { groupID, itemID, type: decision.type, kind: after.kind },
+    // 予定の通知はカレンダーを開くだけなので、項目を特定する情報を渡さない。
+    data: isCalendarEvent ? { type: decision.type, kind: after.kind } : { groupID, itemID, type: decision.type, kind: after.kind },
     apns: {
       headers: { 'apns-collapse-id': collapseID(groupID, itemID) },
       payload: { aps: { sound: 'default', 'thread-id': groupID } },

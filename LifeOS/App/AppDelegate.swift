@@ -6,7 +6,7 @@ import UserNotifications
 /// - Firebase の設定は、これまでどおり LifeOSApp の init（App Check → Firebase の順）。ここでは Firebase を設定しない
 /// - 起動時に通知の許可を求めない（許可は「わが家の設定」でオンにしたときだけ）
 /// - APNs のトークンを Firebase Messaging へ渡す（Info.plist で自動の置き換えを止めているため）
-/// - 通知センターの窓口：共有の通知だけ、アプリを開いているときもバナーを出す。タップしたら「やること」「買い物」を開く
+/// - 通知センターの窓口：共有の通知だけ、アプリを開いているときもバナーを出す。タップしたら「やること」「買い物」「カレンダー」を開く
 ///   ローカル通知（予定・やること・保証書）は、これまでどおり、アプリを開いているときは出さない
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {

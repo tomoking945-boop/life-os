@@ -75,7 +75,7 @@ service cloud.firestore {
         allow create, update: if isSelf(uid)
           && deviceID.matches('^[A-Za-z0-9_-]{1,128}$')
           && request.resource.data.keys().hasOnly([
-            'fcmToken', 'platform', 'notificationsEnabled', 'sharedUpdatesEnabled', 'showsPreview', 'updatedAt'
+            'fcmToken', 'platform', 'notificationsEnabled', 'sharedUpdatesEnabled', 'showsPreview', 'calendarUpdatesEnabled', 'updatedAt'
           ])
           && request.resource.data.keys().hasAll(['fcmToken', 'platform', 'notificationsEnabled', 'sharedUpdatesEnabled', 'updatedAt'])
           && isShortText(request.resource.data.fcmToken, 4096)
@@ -85,6 +85,7 @@ service cloud.firestore {
           && request.resource.data.notificationsEnabled is bool
           && request.resource.data.sharedUpdatesEnabled is bool
           && (!('showsPreview' in request.resource.data) || request.resource.data.showsPreview is bool)
+          && request.resource.data.get('calendarUpdatesEnabled', false) is bool
           && request.resource.data.updatedAt == request.time;
       }
     }

@@ -739,14 +739,13 @@ final class Build14HouseholdSettingsTests: XCTestCase {
         XCTAssertFalse(section.contains("予定・家事・保証書・リスト・メモの共有は"))
     }
 
-    /// 予定を足しても、ToDo・買い物のプッシュ通知の決まりは変えない（サーバーの通知は ToDo・買い物だけ）
-    func testPushPolicyUnchanged() throws {
+    /// Build 50 の予定通知を追加したあとも従来の通知の行き先を確認する。
+    func testCalendarAndTaskPushRoutes() throws {
         let policy = try readSource("firebase/functions/src/notificationPolicy.js")
-        XCTAssertTrue(policy.contains("const NOTIFY_KINDS = Object.freeze(['todo', 'shopping']);"))
-        let push = try readSource("LifeOS/Core/Notifications/SharedPushNotifications.swift")
-        XCTAssertFalse(push.contains("case \"event\""), "アプリ側も予定の通知の行き先を足していない")
-        XCTAssertTrue(push.contains("case \"todo\": self = .tasks(.today)"), "ToDo の通知の行き先は変えない")
-        XCTAssertTrue(push.contains("case \"shopping\": self = .tasks(.shopping)"), "買い物の通知の行き先は変えない")
+        XCTAssertTrue(policy.contains("const NOTIFY_KINDS = Object.freeze(['todo', 'shopping', 'event']);"))
+        XCTAssertEqual(SharedPushRoute(userInfo: ["kind": "event", "type": "eventChanged"]), .calendar)
+        XCTAssertEqual(SharedPushRoute(userInfo: ["kind": "todo", "type": "taskAdded"]), .tasks(.today))
+        XCTAssertEqual(SharedPushRoute(userInfo: ["kind": "shopping", "type": "taskAdded"]), .tasks(.shopping))
     }
 
     /// Build 14 では家計簿用のレシートの読み取りが無いことを確かめていた（`testNoReceiptToExpenseFeature`）。

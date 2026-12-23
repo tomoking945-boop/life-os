@@ -192,7 +192,7 @@ struct HouseholdSettingsView: View {
                     )
                 )
                 SettingsToggleRow(
-                    title: "通知に項目名を表示する",
+                    title: "ToDo・買い物の名前を表示する",
                     detail: "オフのときは「わが家のToDoが更新されました」のように、項目名を出しません",
                     isOn: Binding(
                         get: { push.preferences.receives && push.preferences.showsTitle },
@@ -200,6 +200,15 @@ struct HouseholdSettingsView: View {
                     )
                 )
                 .disabled(!push.canChangeShowsTitle)
+                SettingsToggleRow(
+                    title: "共有予定の通知を受け取る",
+                    detail: "パートナーが予定を追加したり、名前や日時、勤務・休みの区分を変えたりしたときにお知らせします。予定名や日時は通知に表示しません。",
+                    isOn: Binding(
+                        get: { push.preferences.receives && push.preferences.calendarUpdatesEnabled },
+                        set: { isOn in Task { await push.setReceivesCalendarUpdates(isOn) } }
+                    )
+                )
+                .disabled(!push.preferences.receives)
             }
             if let message = push.status.message {
                 SettingsNote(text: message)
