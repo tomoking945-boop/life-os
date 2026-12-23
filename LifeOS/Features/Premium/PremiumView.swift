@@ -13,23 +13,33 @@ struct PremiumView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: LifeSpacing.sectionGap) {
                 header
+                #if DEBUG
                 featureCard
                 themeSection
-                trialBadge
                 planOptions
 
                 LifeButton(viewModel.ctaTitle) {
                     withLifeAnimation(LifeMotion.quick, reduceMotion: reduceMotion) {
-                        viewModel.startTrial()
+                        viewModel.enablePremiumPreview()
                     }
                 }
                 .disabled(viewModel.isPremium)
 
-                Text("試作版のため、実際の購入・課金は行われません。")
+                Text("開発用のプレビューです。料金は発生しません。")
                     .font(LifeTypography.footnote)
                     .foregroundStyle(LifeColors.secondaryText)
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
+                #else
+                LifeGroupedSection {
+                    Text("Premium の申し込みは準備中です。")
+                        .font(LifeTypography.body)
+                        .foregroundStyle(LifeColors.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, LifeSpacing.sm)
+                }
+                themeSection
+                #endif
             }
             .padding(.horizontal, LifeSpacing.screenHorizontal)
             .padding(.vertical, LifeSpacing.screenVertical)
@@ -44,6 +54,7 @@ struct PremiumView: View {
         LifeScreenHeader(eyebrow: viewModel.title, title: viewModel.catchCopy)
     }
 
+    #if DEBUG
     private var featureCard: some View {
         LifeGroupedSection {
             VStack(alignment: .leading, spacing: LifeSpacing.sm) {
@@ -63,6 +74,8 @@ struct PremiumView: View {
             .padding(.vertical, LifeSpacing.sm)
         }
     }
+
+    #endif
 
     // MARK: - LifeOS Themes
 
@@ -156,16 +169,7 @@ struct PremiumView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
-    private var trialBadge: some View {
-        Text(viewModel.trialText)
-            .font(LifeTypography.bodyEmphasis)
-            .foregroundStyle(LifeColors.text)
-            .padding(.horizontal, LifeSpacing.md)
-            .padding(.vertical, LifeSpacing.xs)
-            .background(Capsule().fill(LifeColors.accentSubtle))
-            .frame(maxWidth: .infinity)
-    }
-
+    #if DEBUG
     private var planOptions: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: LifeSpacing.sm) {
@@ -219,6 +223,7 @@ struct PremiumView: View {
         .accessibilityLabel([option.label, viewModel.spokenPrice(for: option), option.note].compactMap { $0 }.joined(separator: "、"))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
+    #endif
 }
 
 #Preview {

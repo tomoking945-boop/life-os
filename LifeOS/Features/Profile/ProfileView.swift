@@ -52,6 +52,7 @@ struct ProfileView: View {
 
                 LifeGroupedSection("プラン") {
                     VStack(spacing: 0) {
+                        #if DEBUG
                         ProfileLinkRow(title: "Premium", value: viewModel.planLabel) {
                             PremiumView(appState: appState)
                         }
@@ -59,6 +60,11 @@ struct ProfileView: View {
                         ProfileLinkRow(title: "開発用設定", value: "Free / Premium 切替") {
                             DeveloperSettingsView()
                         }
+                        #else
+                        ProfileLinkRow(title: "Premium") {
+                            PremiumView(appState: appState)
+                        }
+                        #endif
                     }
                 }
             }

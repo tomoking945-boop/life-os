@@ -5,8 +5,9 @@ import Observation
 final class PremiumViewModel {
     private let appState: AppState
 
-    /// 決定済み：初期選択は月額（2026-10-01）。
+    #if DEBUG
     var selectedOption: PremiumBillingOption = .monthly
+    #endif
 
     init(appState: AppState) {
         self.appState = appState
@@ -14,22 +15,12 @@ final class PremiumViewModel {
     }
 
     let title = "くらしOS Premium"
-    let catchCopy = "暮らしを、\nもう少し自動に。"
-    let trialText = "2週間無料"
+    let catchCopy = "プランのご案内"
 
-    /// 表示のみ（今回はどの機能も外部サービスに接続しない）
-    let features = [
-        "広告なし",
-        "大切な書類（保証書の管理）",
-        "AI利用拡張",
-        "レシート読み取り",
-        "Appleカレンダー連携",
-        "位置リマインダー",
-        "高度なウィジェット",
-        "献立・買い物連携"
-    ]
-
+    #if DEBUG
+    let features = ["大切な書類（保証書の管理）", "カラーテーマ"]
     let options = PremiumBillingOption.allCases
+    #endif
 
     // MARK: - LifeOS Themes（テーマとダークモード 2026-10-08：Premium で選んだテーマをアプリ全体に反映）
 
@@ -51,7 +42,7 @@ final class PremiumViewModel {
     var themeNote: String {
         isPremium
             ? "選んだテーマはアプリ全体の色になります（反映すると、最初の画面に戻ります）。ライト／ダークはプロフィール →「表示設定」で選べます。"
-            : "テーマは Premium で使えます。Free の今は見た目の確認だけで、アプリは Forest のままです。"
+            : "各テーマの配色をプレビューできます。現在は Forest を使用しています。"
     }
 
     /// 選んだテーマをアプリ全体に反映する（Premium のときだけ）
@@ -62,8 +53,9 @@ final class PremiumViewModel {
 
     var isPremium: Bool { appState.isPremium }
 
+    #if DEBUG
     var ctaTitle: String {
-        isPremium ? "Premiumをご利用中です" : "2週間無料で試す"
+        isPremium ? "Premium の表示を確認中" : "Premium の表示を試す"
     }
 
     func priceText(for option: PremiumBillingOption) -> String {
@@ -74,9 +66,9 @@ final class PremiumViewModel {
         LifeFormatters.yenSpoken(option.price)
     }
 
-    /// StoreKit には接続せず、Mock として Premium 状態に切り替えるだけ。
-    /// TODO: StoreKit 接続時に購入処理・無料体験の開始処理へ置き換える。
-    func startTrial() {
+    /// 開発時に Premium の画面と機能を確認するための切り替え。
+    func enablePremiumPreview() {
         appState.plan = .premium
     }
+    #endif
 }

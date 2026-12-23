@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 /// ネイティブ広告を想定した Mock 広告カード（Free のみ表示）。
@@ -28,3 +29,4 @@ struct MockAdCard: View {
         .padding()
         .background(LifeColors.background)
 }
+#endif

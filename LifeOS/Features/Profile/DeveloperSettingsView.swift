@@ -1,7 +1,7 @@
+#if DEBUG
 import SwiftUI
 
 /// 開発用設定：Free / Premium の切り替えと、保存データの初期化
-/// TODO: リリース前に削除、または DEBUG ビルドのみ表示にする。
 struct DeveloperSettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(LifeStore.self) private var store
@@ -107,3 +107,4 @@ struct DeveloperSettingsView: View {
     .environment(AppState())
     .environment(LifeStore())
 }
+#endif

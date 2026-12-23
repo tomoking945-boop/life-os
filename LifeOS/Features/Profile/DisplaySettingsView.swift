@@ -40,7 +40,7 @@ struct DisplaySettingsView: View {
 
             SettingsNote(text: appState.isPremium
                          ? "カラーテーマは Premium 画面で選べます。"
-                         : "カラーテーマは Premium で選べます。Free では Forest を使います。")
+                         : "カラーテーマの配色をプレビューできます。")
             SettingsNote(text: "文字の大きさは、iPhoneの「設定」→「画面表示と明るさ」→「テキストサイズを変更」で変えられます。")
         }
     }

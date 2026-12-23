@@ -119,7 +119,8 @@ final class ThemeSettingTests: XCTestCase {
         XCTAssertEqual(viewModel.previewTheme, .forest)
         viewModel.previewTheme = .sage
         XCTAssertFalse(viewModel.canApplyTheme, "Free では反映しない")
-        XCTAssertTrue(viewModel.themeNote.contains("Free"))
+        XCTAssertTrue(viewModel.themeNote.contains("プレビュー"))
+        XCTAssertTrue(viewModel.themeNote.contains("現在は Forest を使用しています"))
 
         state.plan = .premium
         XCTAssertTrue(viewModel.canApplyTheme)

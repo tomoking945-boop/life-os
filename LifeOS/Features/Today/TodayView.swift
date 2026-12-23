@@ -95,11 +95,11 @@ struct TodayView: View {
                     recurringReviewRow(text)
                 }
 
-                // Free のときだけ表示。Premium では条件ごと外れるので余白も残らない。
-                // TODO: 広告カードの表示位置は仕様未定。現状は重要操作と離すため画面の最後に配置。
+                #if DEBUG
                 if viewModel.showsAd {
                     MockAdCard()
                 }
+                #endif
             }
             .padding(.horizontal, LifeSpacing.screenHorizontal)
             .padding(.vertical, LifeSpacing.screenVertical)

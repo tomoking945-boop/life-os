@@ -74,6 +74,7 @@
 - [なんでも追加から行ごとにInboxへ（Build 46）](docs/BUILD_46_QUICK_ADD_MULTIPLE_LINES.md)
 - [Inboxの検索と選んだメモの整理（Build 47）](docs/BUILD_47_INBOX_SEARCH_AND_SELECTION.md)
 - [共有カレンダーでふたりの休みが合う日を見る（Build 48）](docs/BUILD_48_SHARED_DAYS_OFF.md)
+- [配布版の Premium 案内と試作表示の整理（Build 49）](docs/BUILD_49_RELEASE_UI_CLEANUP.md)
 
 ## UIプロトタイプの動かし方
 
