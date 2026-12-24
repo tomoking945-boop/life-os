@@ -47,6 +47,10 @@ struct ProfileView: View {
                         ProfileLinkRow(title: "プライバシーとデータ") {
                             PrivacyDataView(auth: auth, store: store)
                         }
+                        LifeDivider()
+                        ProfileLinkRow(title: "ヘルプと利用条件") {
+                            ReleaseHelpView()
+                        }
                     }
                 }
 

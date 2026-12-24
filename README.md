@@ -77,6 +77,7 @@
 - [配布版の Premium 案内と試作表示の整理（Build 49）](docs/BUILD_49_RELEASE_UI_CLEANUP.md)
 - [共有カレンダーの予定の通知（Build 50）](docs/BUILD_50_SHARED_CALENDAR_NOTIFICATIONS.md)
 - [プロフィールのプライバシーとデータ（Build 51）](docs/BUILD_51_PRIVACY_AND_DATA.md)
+- [ヘルプ・利用条件とApp Store公開ページの準備（Build 52）](docs/BUILD_52_RELEASE_INFORMATION.md)
 
 ## UIプロトタイプの動かし方
 
