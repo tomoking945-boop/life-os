@@ -4,7 +4,6 @@
   --text: #1e342a;
   --link: #205c48;
   --line: #bdc9bf;
-  --note: #e8eee2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -13,7 +12,6 @@
     --text: #eff4ec;
     --link: #a6debd;
     --line: #607a6a;
-    --note: #243d30;
   }
 }
 
@@ -53,10 +51,4 @@ a {
 a:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
-}
-
-.draft {
-  padding: .75rem 1rem;
-  background: var(--note);
-  border-radius: .5rem;
 }
