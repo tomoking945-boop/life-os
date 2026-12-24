@@ -20,21 +20,17 @@ struct ProfileView: View {
                 photoSection
 
                 LifeGroupedSection("わが家") {
-                    VStack(spacing: 0) {
-                        ProfileLinkRow(title: "アカウント") {
-                            AccountSettingsView()
-                        }
-                        LifeDivider()
-                        // わが家（招待・参加・メンバー・設定）は、ここ1か所だけ（2026-10-28）。
-                        // 端末の中だけの古いグループ名・メンバーの画面はなくした（2026-10-28）
-                        ProfileLinkRow(title: "共有用アカウント・わが家", value: auth.status.shortLabel) {
-                            PartnerAccountView(auth: auth)
-                        }
+                    ProfileLinkRow(title: "共有用アカウント・わが家", value: auth.status.shortLabel) {
+                        PartnerAccountView(auth: auth)
                     }
                 }
 
                 LifeGroupedSection("設定") {
                     VStack(spacing: 0) {
+                        ProfileLinkRow(title: "端末プロフィール") {
+                            AccountSettingsView()
+                        }
+                        LifeDivider()
                         ProfileLinkRow(title: "通知") {
                             NotificationSettingsView()
                         }
@@ -46,6 +42,10 @@ struct ProfileView: View {
                         // Build 28：機種変更のときに「自分だけ」の記録を引き継ぐ（docs/BUILD_28_PERSONAL_BACKUP_RESTORE.md）
                         ProfileLinkRow(title: "バックアップと復元") {
                             BackupRestoreView(store: store)
+                        }
+                        LifeDivider()
+                        ProfileLinkRow(title: "プライバシーとデータ") {
+                            PrivacyDataView(auth: auth, store: store)
                         }
                     }
                 }
