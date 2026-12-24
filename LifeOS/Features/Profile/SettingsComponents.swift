@@ -127,3 +127,29 @@ struct SettingsNote: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 }
+
+/// 設定画面からウェブサイトを開く行。
+struct SettingsWebLink: View {
+    let title: String
+    let address: String
+
+    var body: some View {
+        if let url = URL(string: address) {
+            Link(destination: url) {
+                HStack(spacing: LifeSpacing.sm) {
+                    Text(title)
+                        .font(LifeTypography.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: LifeSpacing.xs)
+                    Image(systemName: "arrow.up.right")
+                        .font(LifeTypography.footnote)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(LifeColors.primary)
+                .frame(minHeight: LifeSpacing.buttonHeight)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint("ウェブサイトを開きます")
+        }
+    }
+}

@@ -6,6 +6,13 @@ struct PrivacyDataView: View {
 
     var body: some View {
         SettingsScreen(title: "プライバシーとデータ") {
+            LifeGroupedSection {
+                SettingsWebLink(
+                    title: "プライバシーポリシー",
+                    address: "https://kurashi-os-production.web.app/privacy/"
+                )
+            }
+
             LifeGroupedSection("データの保存先") {
                 VStack(alignment: .leading, spacing: LifeSpacing.md) {
                     explanation(

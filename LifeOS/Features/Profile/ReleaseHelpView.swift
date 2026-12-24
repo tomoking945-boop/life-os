@@ -9,6 +9,13 @@ struct ReleaseHelpView: View {
 
     var body: some View {
         SettingsScreen(title: "ヘルプと利用条件") {
+            LifeGroupedSection {
+                SettingsWebLink(
+                    title: "サポート・お問い合わせ",
+                    address: "https://kurashi-os-production.web.app/support/"
+                )
+            }
+
             LifeGroupedSection("よくある質問") {
                 VStack(alignment: .leading, spacing: 0) {
                     answer(
@@ -29,20 +36,10 @@ struct ReleaseHelpView: View {
             }
 
             LifeGroupedSection("利用条件") {
-                if let url = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/") {
-                    Link(destination: url) {
-                        HStack {
-                            Text("App Store標準使用許諾契約")
-                                .font(LifeTypography.body)
-                            Spacer(minLength: LifeSpacing.xs)
-                            Image(systemName: "arrow.up.right")
-                                .accessibilityHidden(true)
-                        }
-                        .foregroundStyle(LifeColors.primary)
-                        .frame(minHeight: LifeSpacing.buttonHeight)
-                    }
-                    .accessibilityHint("Appleのウェブサイトを開きます")
-                }
+                SettingsWebLink(
+                    title: "App Store標準使用許諾契約",
+                    address: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+                )
             }
 
             if let versionText {
