@@ -40,10 +40,13 @@ struct SaveDestinationPicker: View {
 struct LifeItemEditSheet: View {
     let item: LifeItem
     let store: LifeStore
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     @State private var title: String
     @State private var destination: SaveDestination
     @State private var todoDate: Date
+    @State private var reminderEnabled: Bool
+    @State private var reminderDate: Date
     @State private var isConfirmingDelete = false
     @State private var errorMessage: String?
     @FocusState private var isNameFocused: Bool
@@ -57,6 +60,9 @@ struct LifeItemEditSheet: View {
         initiallyShared = shared
         _destination = State(initialValue: shared ? .household : .personal)
         _todoDate = State(initialValue: LifeCalendar.startOfDay(item.displayDate))
+        let existing = item.todoReminderAt.flatMap { $0 > Date() ? $0 : nil }
+        _reminderEnabled = State(initialValue: existing != nil)
+        _reminderDate = State(initialValue: existing ?? Date().addingTimeInterval(3600))
     }
 
     private var isShared: Bool { store.isHouseholdItem(item.id) }
@@ -88,6 +94,16 @@ struct LifeItemEditSheet: View {
                                 .accessibilityLabel("ToDoの日付")
                                 .accessibilityIdentifier("todo.dueDate")
                             SettingsNote(text: "選んだ日の「今日」と「やること」に表示します。先の日付も選べます。")
+                        }
+                    }
+
+                    if item.kind == .todo && !isShared && destination == .personal {
+                        VStack(alignment: .leading, spacing: LifeSpacing.xs) {
+                            Toggle("リマインダー", isOn: $reminderEnabled)
+                            if reminderEnabled {
+                                DatePicker("通知日時", selection: $reminderDate, in: Date()...)
+                            }
+                            SettingsNote(text: "このiPhoneに指定した日時で通知します。共有するToDoには設定できません。")
                         }
                     }
 
@@ -164,10 +180,23 @@ struct LifeItemEditSheet: View {
             }
         }
 
+        let canSetReminder = item.kind == .todo && !initiallyShared && destination == .personal
+        if canSetReminder, reminderEnabled, reminderDate <= Date() {
+            errorMessage = "通知日時は現在より後にしてください。"
+            return
+        }
+
         let titleChanged = trimmedTitle != item.title
         let dateChanged = item.kind == .todo && !LifeCalendar.isSameDay(todoDate, item.displayDate)
         var saved = true
-        if dateChanged {
+        let reminder = reminderEnabled ? reminderDate : nil
+        if canSetReminder, dateChanged || titleChanged || reminder != current.todoReminderAt {
+            var updated = current
+            if titleChanged { updated.title = trimmedTitle }
+            if dateChanged { updated.date = todoDate }
+            updated.todoReminderAt = reminder
+            saved = store.updateTodo(updated, changesDate: dateChanged)
+        } else if dateChanged {
             var updated = current
             if titleChanged { updated.title = trimmedTitle }
             updated.date = todoDate
@@ -182,6 +211,12 @@ struct LifeItemEditSheet: View {
         if destination == .household, !initiallyShared, !store.convertToHousehold(item.id) {
             errorMessage = "わが家で共有できませんでした。共有設定を確認してください。"
             return
+        }
+        if canSetReminder, reminder != nil {
+            Task {
+                await LifeNotificationService.shared.requestAuthorizationIfNeeded()
+                await LifeNotificationService.shared.resync(store: store, appState: appState)
+            }
         }
         dismiss()
     }

@@ -76,19 +76,42 @@ struct ReceiptTextRecognizer: ReceiptTextRecognizing {
         try Task.checkCancellation()
         let prepared = try await Self.prepare(imageData, detectsDocument: detectsDocument)
         try Task.checkCancellation()
-        var best = try await recognizeText(in: prepared.data).map(Self.receiptLine)
+        let first = try await recognizeText(in: prepared.data).map(Self.receiptLine)
         try Task.checkCancellation()
-        // Build 22：1回目の精度が低いときだけ、白黒・コントラスト・薄い印字の補正をした写真で、もう1回だけ読む
-        var passes = 1
-        while passes < Self.maxRecognitionPasses, ReceiptReadQuality.isLow(best) {
-            passes += 1
-            guard let enhanced = try await Self.enhance(prepared.data) else { break }
-            try Task.checkCancellation()
+        let today = Date()
+        let original = ReceiptFieldExtractor.extract(from: first, today: today)
+        let needsRetry = ReceiptReadQuality.isLow(first) || original.amount == nil
+            || original.amountWarning != nil || !original.isTitleFromReceipt
+        guard Self.maxRecognitionPasses > 1, needsRetry,
+              let enhanced = try await Self.enhance(prepared.data) else { return first }
+        try Task.checkCancellation()
+        do {
             let second = try await recognizeText(in: enhanced).map(Self.receiptLine)
             try Task.checkCancellation()
-            best = ReceiptReadQuality.better(best, second)
+            return Self.preferredLines(first, second, today: today)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try Task.checkCancellation()
+            return first
         }
-        return best
+    }
+
+    static func preferredLines(
+        _ first: [ReceiptRecognizedLine], _ second: [ReceiptRecognizedLine], today: Date
+    ) -> [ReceiptRecognizedLine] {
+        let original = ReceiptFieldExtractor.extract(from: first, today: today)
+        let enhanced = ReceiptFieldExtractor.extract(from: second, today: today)
+        if let amount = original.amount, enhanced.amount != amount { return first }
+        if original.isTitleFromReceipt && !enhanced.isTitleFromReceipt { return first }
+        if original.isDateFromReceipt && !enhanced.isDateFromReceipt { return first }
+        if enhanced.amountWarning != nil && original.amountWarning == nil { return first }
+        if original.amount == nil, enhanced.amount != nil, enhanced.amountWarning == nil {
+            // An unresolved conflict in the original pass must remain visible for manual confirmation.
+            return original.amountIssue == .notFound ? second : first
+        }
+        if !original.isTitleFromReceipt && enhanced.isTitleFromReceipt { return second }
+        return ReceiptReadQuality.better(first, second)
     }
 
     private static func receiptLine(_ line: WarrantyRecognizedLine) -> ReceiptRecognizedLine {

@@ -17,6 +17,7 @@ enum LifeNotificationCategory: String, CaseIterable, Hashable {
     case warranty
     case event
     case task
+    case individualTodo
 
     /// 種類ごとの上限
     var budget: Int {
@@ -24,6 +25,7 @@ enum LifeNotificationCategory: String, CaseIterable, Hashable {
         case .warranty: return LifeNotificationPlanner.warrantyDocumentLimit * WarrantyDocument.reminderOffsetChoices.count
         case .event: return 40
         case .task: return 1
+        case .individualTodo: return 10
         }
     }
 }
@@ -54,7 +56,8 @@ enum LifeNotificationPlanner {
     static func plan(
         warranty: [LifeNotificationRequest],
         events: [LifeNotificationRequest] = [],
-        tasks: [LifeNotificationRequest] = []
+        tasks: [LifeNotificationRequest] = [],
+        individualTodos: [LifeNotificationRequest] = []
     ) -> [LifeNotificationRequest] {
         let limited = [(LifeNotificationCategory.warranty, warranty), (.event, events), (.task, tasks)].flatMap { category, requests in
             requests
@@ -62,7 +65,10 @@ enum LifeNotificationPlanner {
                 .sorted { $0.fireDate < $1.fireDate }
                 .prefix(category.budget)
         }
-        return Array(limited.sorted { $0.fireDate < $1.fireDate }.prefix(totalLimit))
+        let reminders = individualTodos.filter { $0.category == .individualTodo }
+            .sorted { $0.fireDate < $1.fireDate }.prefix(LifeNotificationCategory.individualTodo.budget)
+        let otherRequests = limited.sorted { $0.fireDate < $1.fireDate }.prefix(totalLimit - reminders.count)
+        return (Array(reminders) + Array(otherRequests)).sorted { $0.fireDate < $1.fireDate }
     }
 
     /// 保証書の通知（spec 8）
@@ -136,6 +142,17 @@ enum LifeNotificationPlanner {
                 )
             }
             .sorted { $0.fireDate < $1.fireDate }
+    }
+
+    static func individualTodoRequests(items: [LifeItem], now: Date) -> [LifeNotificationRequest] {
+        items.compactMap { item in
+            guard item.kind == .todo, item.ownership == .personal, !item.isCompleted, !item.isDropped,
+                  let date = item.todoReminderAt, date > now else { return nil }
+            return LifeNotificationRequest(
+                identifier: "\(identifierPrefix)todo.\(item.id.uuidString)", category: .individualTodo,
+                title: "ToDoのリマインダー", body: item.title, fireDate: date
+            )
+        }
     }
 
     /// 未完了タスクの通知の対象：習慣・予定・完了済み・もうやらない項目は除く。パートナー担当も除く（新しい解釈）
@@ -258,7 +275,10 @@ final class LifeNotificationService {
             : []
         let eventRequests = eventRemindersEnabled ? LifeNotificationPlanner.eventRequests(items: items, now: now) : []
         let taskRequests = taskRemindersEnabled ? LifeNotificationPlanner.taskRequests(items: items, now: now) : []
-        return LifeNotificationPlanner.plan(warranty: warrantyRequests, events: eventRequests, tasks: taskRequests)
+        return LifeNotificationPlanner.plan(
+            warranty: warrantyRequests, events: eventRequests, tasks: taskRequests,
+            individualTodos: LifeNotificationPlanner.individualTodoRequests(items: items, now: now)
+        )
     }
 
     /// 全体を予約し直す（起動時・保証書の追加・編集・削除・通知設定やプランの変更時）。

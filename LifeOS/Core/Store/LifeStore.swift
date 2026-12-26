@@ -801,7 +801,7 @@ final class LifeStore {
     /// ToDoの名前と日付を変更する（Build 15）。ID と保存先は変えない。
     /// 明示して日付を選んだときは「あとで」の表示先を解除し、新しい日付を正本にする。
     @discardableResult
-    func updateTodo(_ updated: LifeItem) -> Bool {
+    func updateTodo(_ updated: LifeItem, changesDate: Bool = true) -> Bool {
         let trimmed = updated.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard updated.kind == .todo, !trimmed.isEmpty else { return false }
         let day = LifeCalendar.startOfDay(updated.date)
@@ -816,9 +816,12 @@ final class LifeStore {
         guard let index = items.firstIndex(where: { $0.id == updated.id && $0.kind == .todo }) else { return false }
         let previous = items[index]
         items[index].title = trimmed
-        items[index].date = day
-        items[index].hasTime = false
-        items[index].deferredTo = nil
+        if changesDate {
+            items[index].date = day
+            items[index].hasTime = false
+            items[index].deferredTo = nil
+        }
+        items[index].todoReminderAt = updated.todoReminderAt
         if save() { return true }
         items[index] = previous
         return false

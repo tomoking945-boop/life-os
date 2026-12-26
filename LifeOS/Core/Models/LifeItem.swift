@@ -150,6 +150,7 @@ struct LifeItem: Identifiable, Hashable, Codable {
     var scheduleKind: CalendarScheduleKind?
     var chorePlan: ChorePlan?
     var choreHistory: [String: ChoreCompletion]?
+    var todoReminderAt: Date?
 
     var scheduleLabel: String? {
         guard kind == .event, let scheduleKind, scheduleKind != .regular else { return nil }
