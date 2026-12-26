@@ -48,7 +48,7 @@ struct DeveloperSettingsView: View {
                     VStack(alignment: .leading, spacing: LifeSpacing.sm) {
                         Text("Free：今日画面に広告カードを1枠表示します。")
                         Text("Premium：広告カードを表示しません。")
-                        Text("StoreKit には接続していません。")
+                        Text("開発用の切り替えです。実際の購読はAppleの取引から確認します。")
                             .foregroundStyle(LifeColors.secondaryText)
                     }
                     .font(LifeTypography.callout)

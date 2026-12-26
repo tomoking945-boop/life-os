@@ -78,6 +78,7 @@
 - [共有カレンダーの予定の通知（Build 50）](docs/BUILD_50_SHARED_CALENDAR_NOTIFICATIONS.md)
 - [プロフィールのプライバシーとデータ（Build 51）](docs/BUILD_51_PRIVACY_AND_DATA.md)
 - [ヘルプ・利用条件とApp Store公開ページの準備（Build 52）](docs/BUILD_52_RELEASE_INFORMATION.md)
+- [Premiumの月額・年額購読（Build 54）](docs/BUILD_54_PREMIUM_SUBSCRIPTIONS.md)
 
 ## UIプロトタイプの動かし方
 

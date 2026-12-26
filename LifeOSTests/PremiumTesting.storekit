@@ -1,0 +1,91 @@
+{
+  "identifier": "56005254",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "ja_JP",
+    "_storefront": "JPN",
+    "_storeKitErrors": [],
+    "_askToBuyEnabled": false,
+    "_billingGracePeriodEnabled": false,
+    "_billingIssuesEnabled": false,
+    "_disableDialogs": false,
+    "_renewalBillingIssuesEnabled": false
+  },
+  "subscriptionGroups": [
+    {
+      "id": "C54A02F0",
+      "localizations": [],
+      "name": "くらしOS Premium",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "480",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "C54A1101",
+          "localizations": [
+            {
+              "description": "保証書の管理とカラーテーマ",
+              "displayName": "くらしOS Premium（月額）",
+              "locale": "ja_JP"
+            }
+          ],
+          "productID": "com.tomoking945boop.lifeos.premium.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Premium monthly",
+          "subscriptionGroupID": "C54A02F0",
+          "type": "RecurringSubscription",
+          "introductoryOffers": [],
+          "winbackOffers": [],
+          "billingPlans": [
+            {
+              "billingPlanType": "BILLED_UPFRONT",
+              "commitmentDisplayPrice": "480",
+              "displayPrice": "480",
+              "internalID": "C54A2201",
+              "isEnabled": true
+            }
+          ]
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "5280",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "C54A1102",
+          "localizations": [
+            {
+              "description": "保証書の管理とカラーテーマ",
+              "displayName": "くらしOS Premium（年額）",
+              "locale": "ja_JP"
+            }
+          ],
+          "productID": "com.tomoking945boop.lifeos.premium.annual",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Premium annual",
+          "subscriptionGroupID": "C54A02F0",
+          "type": "RecurringSubscription",
+          "introductoryOffers": [],
+          "winbackOffers": [],
+          "billingPlans": [
+            {
+              "billingPlanType": "BILLED_UPFRONT",
+              "commitmentDisplayPrice": "5280",
+              "displayPrice": "5280",
+              "internalID": "C54A2202",
+              "isEnabled": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 6,
+    "minor": 3
+  }
+}

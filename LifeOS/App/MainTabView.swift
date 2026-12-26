@@ -71,7 +71,6 @@ struct MainTabView: View {
         }
         .tint(LifeColors.primary)
         // Free/Premium と通知設定は画面のスイッチで直接変わるため、変わったときに保存する
-        .onChange(of: appState.plan) { appState.save() }
         .onChange(of: appState.notificationSettings) { appState.save() }
         .onChange(of: appState.usageStyle) { appState.save() }
         // Build 22：別のタブへ移ったら、入力中のキーボードを閉じる（入力した文字はそのまま）

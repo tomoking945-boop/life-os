@@ -1,8 +1,10 @@
+import StoreKit
 import SwiftUI
 
 /// Premium。Calm Future 第4段階：時間帯の背景・共通の見出し・紙色の面の機能一覧・選択中の面のプラン。
 struct PremiumView: View {
     @State private var viewModel: PremiumViewModel
+    @State private var showsManageSubscriptions = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(appState: AppState) {
@@ -13,33 +15,9 @@ struct PremiumView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: LifeSpacing.sectionGap) {
                 header
-                #if DEBUG
                 featureCard
+                subscriptionSection
                 themeSection
-                planOptions
-
-                LifeButton(viewModel.ctaTitle) {
-                    withLifeAnimation(LifeMotion.quick, reduceMotion: reduceMotion) {
-                        viewModel.enablePremiumPreview()
-                    }
-                }
-                .disabled(viewModel.isPremium)
-
-                Text("開発用のプレビューです。料金は発生しません。")
-                    .font(LifeTypography.footnote)
-                    .foregroundStyle(LifeColors.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-                #else
-                LifeGroupedSection {
-                    Text("Premium の申し込みは準備中です。")
-                        .font(LifeTypography.body)
-                        .foregroundStyle(LifeColors.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, LifeSpacing.sm)
-                }
-                themeSection
-                #endif
             }
             .padding(.horizontal, LifeSpacing.screenHorizontal)
             .padding(.vertical, LifeSpacing.screenVertical)
@@ -48,13 +26,17 @@ struct PremiumView: View {
         .navigationTitle("Premium")
         .navigationBarTitleDisplayMode(.inline)
         .quickAddAccessory()
+        .task { await viewModel.premiumStore.loadProducts() }
+        .manageSubscriptionsSheet(isPresented: $showsManageSubscriptions)
+        .onChange(of: showsManageSubscriptions) { _, isPresented in
+            if !isPresented { Task { await viewModel.refreshEntitlement() } }
+        }
     }
 
     private var header: some View {
         LifeScreenHeader(eyebrow: viewModel.title, title: viewModel.catchCopy)
     }
 
-    #if DEBUG
     private var featureCard: some View {
         LifeGroupedSection {
             VStack(alignment: .leading, spacing: LifeSpacing.sm) {
@@ -74,8 +56,6 @@ struct PremiumView: View {
             .padding(.vertical, LifeSpacing.sm)
         }
     }
-
-    #endif
 
     // MARK: - LifeOS Themes
 
@@ -169,61 +149,59 @@ struct PremiumView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
-    #if DEBUG
-    private var planOptions: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: LifeSpacing.sm) {
-                ForEach(viewModel.options) { option in
-                    planCard(option)
+    private var subscriptionSection: some View {
+        let store = viewModel.premiumStore
+        return LifeGroupedSection {
+            VStack(alignment: .leading, spacing: LifeSpacing.sm) {
+                if viewModel.isPremium {
+                    Label("Premium利用中", systemImage: "checkmark.circle.fill")
+                        .font(LifeTypography.bodyEmphasis)
+                } else if store.isLoading || !store.hasCheckedEntitlement {
+                    ProgressView("プランを確認しています")
+                } else {
+                    ForEach(PremiumBillingOption.allCases) { option in
+                        if let product = store.products[option] {
+                            LifeButton("\(option.label) \(product.displayPrice)で登録") {
+                                Task { await viewModel.purchase(option) }
+                            }
+                            .disabled(store.isBusy)
+                            .accessibilityIdentifier("premium.purchase.\(option.rawValue)")
+                        }
+                    }
+                    if store.products.count < PremiumBillingOption.allCases.count {
+                        Text(store.products.isEmpty ? "現在、申し込めるプランはありません。" : "一部のプランを表示できません。")
+                            .font(LifeTypography.footnote)
+                        Button("再読み込み") { Task { await store.loadProducts() } }
+                            .disabled(store.isBusy)
+                    }
                 }
-            }
-            VStack(spacing: LifeSpacing.sm) {
-                ForEach(viewModel.options) { option in
-                    planCard(option)
+
+                if store.isBusy { ProgressView("Appleで手続き中…") }
+
+                if let message = store.message {
+                    Text(message)
+                        .font(LifeTypography.footnote)
+                        .accessibilityAddTraits(.updatesFrequently)
                 }
+
+                Text("購読はApple Accountに請求され、自動更新されます。更新の確認・変更・解約は「サブスクリプションを管理」から行えます。")
+                    .font(LifeTypography.footnote)
+                    .foregroundStyle(LifeColors.secondaryText)
+
+                Button("購入を復元") { Task { await viewModel.restore() } }
+                    .disabled(store.isBusy)
+                Button("サブスクリプションを管理") { showsManageSubscriptions = true }
+                    .disabled(store.isBusy)
+
+                Link("プライバシーポリシー", destination: Self.privacyPolicy)
+                Link("利用条件（Apple標準使用許諾契約）", destination: Self.termsOfUse)
             }
+            .padding(.vertical, LifeSpacing.sm)
         }
     }
 
-    private func planCard(_ option: PremiumBillingOption) -> some View {
-        let isSelected = viewModel.selectedOption == option
-        return Button {
-            withLifeAnimation(LifeMotion.quick, reduceMotion: reduceMotion) {
-                viewModel.selectedOption = option
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: LifeSpacing.xs) {
-                HStack {
-                    Text(option.label)
-                        .font(LifeTypography.callout)
-                        .foregroundStyle(LifeColors.secondaryText)
-                    Spacer(minLength: LifeSpacing.xs)
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? LifeColors.primary : LifeColors.divider)
-                        .accessibilityHidden(true)
-                }
-                Text(viewModel.priceText(for: option))
-                    .font(LifeTypography.amountLarge)
-                    .foregroundStyle(LifeColors.text)
-                if let note = option.note {
-                    Text(note)
-                        .font(LifeTypography.footnote)
-                        .foregroundStyle(LifeColors.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(LifeSpacing.md)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // 選択中は Deep Forest をごく薄く敷いた面（DesignSystem の「選択」の面）
-            .lifeSurface(isSelected ? .selected : .normal, cornerRadius: LifeRadius.medium)
-            .contentShape(RoundedRectangle(cornerRadius: LifeRadius.medium, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([option.label, viewModel.spokenPrice(for: option), option.note].compactMap { $0 }.joined(separator: "、"))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
-    }
-    #endif
+    private static let privacyPolicy = URL(string: "https://kurashi-os-production.web.app/privacy/")!
+    private static let termsOfUse = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
 }
 
 #Preview {

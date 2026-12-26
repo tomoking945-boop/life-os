@@ -1,6 +1,6 @@
 import Foundation
 
-/// 料金プラン（Mock。StoreKit には接続しない）
+/// 利用できる機能のプラン
 enum PlanType: String, CaseIterable, Identifiable, Hashable, Codable {
     case free
     case premium
@@ -29,7 +29,14 @@ enum PremiumBillingOption: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// 価格（円）
+    var productID: String {
+        switch self {
+        case .monthly: return "com.tomoking945boop.lifeos.premium.monthly"
+        case .annual: return "com.tomoking945boop.lifeos.premium.annual"
+        }
+    }
+
+    /// 日本向けの設定予定価格（購入画面の価格表示にはStoreKitの値を使う）
     var price: Int {
         switch self {
         case .monthly: return 480

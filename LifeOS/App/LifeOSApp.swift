@@ -7,6 +7,7 @@ struct LifeOSApp: App {
     // 端末内に保存したデータを読み込んで始める。
     // はじめての設定（2026-10-09）：先に AppState を読み込み、初回設定が終わっていない（新しく使い始める）人は、
     // 保存データが無ければ空のデータから始める（見本の Mock データは入れない）。以前から使っている人は保存データをそのまま読む。
+    @Environment(\.scenePhase) private var scenePhase
     @State private var appState: AppState
     @State private var store: LifeStore
     /// 招待リンクの受け取り（2026-10-21）。招待はメモリの中だけで持ち、保存しない
@@ -43,6 +44,16 @@ struct LifeOSApp: App {
                 .environment(appState)
                 .environment(store)
                 .environment(inviteLinks)
+                .task {
+                    await appState.premiumStore.observeTransactions(in: appState)
+                }
+                .task {
+                    await appState.premiumStore.observeSubscriptionChanges(in: appState)
+                }
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    await appState.premiumStore.refreshEntitlement(in: appState)
+                }
         }
     }
 }

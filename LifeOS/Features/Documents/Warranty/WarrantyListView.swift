@@ -290,7 +290,7 @@ enum WarrantyPreviewData {
 
     static func appState(plan: PlanType) -> AppState {
         let state = AppState()
-        state.plan = plan
+        state.applyVerifiedPremium(plan == .premium)
         return state
     }
 }

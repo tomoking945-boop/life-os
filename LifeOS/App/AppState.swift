@@ -57,8 +57,18 @@ final class AppState {
         return true
     }
 
-    /// Free / Premium（開発用スイッチで切り替え。StoreKit には接続しない）
+    /// 購読の状態はStoreKitから復元する。旧版のプレビュー状態は読み込まない。
+    #if DEBUG
     var plan: PlanType = .free
+    #else
+    private(set) var plan: PlanType = .free
+    #endif
+
+    let premiumStore = PremiumStore()
+
+    func applyVerifiedPremium(_ hasPremium: Bool) {
+        plan = hasPremium ? .premium : .free
+    }
     var profile: UserProfile = MockData.profile
     /// プロフィール写真（端末内に保存。アップロードはしない）
     /// 決定済み：再起動後も残るよう端末内に保存する（2026-10-01）。変更は updateProfileImage(_:) から行う。
@@ -202,7 +212,8 @@ final class AppState {
 
     /// 端末内に保存する設定（タブやフィルターの選択状態は保存しない）
     private struct Settings: Codable {
-        var plan: PlanType
+        // 旧ビルドで設定全体を読み直せるよう、旧プラン欄はFreeとして書く。
+        var plan: PlanType? = .free
         var profile: UserProfile
         var notificationSettings: NotificationSettings
         /// v2 で追加。以前の保存データには無いため Optional
@@ -229,7 +240,6 @@ final class AppState {
         let state = AppState()
         let hasSavedFiles = LocalStorage.exists(fileName) || LocalStorage.exists(LifeStore.fileName)
         if let settings = LocalStorage.load(Settings.self, from: fileName) {
-            state.plan = settings.plan
             state.profile = settings.profile
             state.notificationSettings = settings.notificationSettings
             state.usageStyle = settings.usageStyle ?? .shared
@@ -253,12 +263,11 @@ final class AppState {
         return state
     }
 
-    /// 現在の設定を端末内に保存する（Free/Premium と通知は MainTabView の変更検知から呼ぶ）
+    /// 現在の設定を端末内に保存する
     func save() {
         guard persists else { return }
         LocalStorage.save(
             Settings(
-                plan: plan,
                 profile: profile,
                 notificationSettings: notificationSettings,
                 usageStyle: usageStyle,

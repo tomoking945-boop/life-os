@@ -5,10 +5,6 @@ import Observation
 final class PremiumViewModel {
     private let appState: AppState
 
-    #if DEBUG
-    var selectedOption: PremiumBillingOption = .monthly
-    #endif
-
     init(appState: AppState) {
         self.appState = appState
         self.previewTheme = appState.selectedTheme
@@ -17,10 +13,23 @@ final class PremiumViewModel {
     let title = "くらしOS Premium"
     let catchCopy = "プランのご案内"
 
-    #if DEBUG
     let features = ["大切な書類（保証書の管理）", "カラーテーマ"]
-    let options = PremiumBillingOption.allCases
-    #endif
+    var premiumStore: PremiumStore { appState.premiumStore }
+
+    @MainActor
+    func purchase(_ option: PremiumBillingOption) async {
+        await premiumStore.purchase(option, appState: appState)
+    }
+
+    @MainActor
+    func restore() async {
+        await premiumStore.restore(in: appState)
+    }
+
+    @MainActor
+    func refreshEntitlement() async {
+        await premiumStore.refreshEntitlement(in: appState)
+    }
 
     // MARK: - LifeOS Themes（テーマとダークモード 2026-10-08：Premium で選んだテーマをアプリ全体に反映）
 
@@ -52,23 +61,4 @@ final class PremiumViewModel {
     }
 
     var isPremium: Bool { appState.isPremium }
-
-    #if DEBUG
-    var ctaTitle: String {
-        isPremium ? "Premium の表示を確認中" : "Premium の表示を試す"
-    }
-
-    func priceText(for option: PremiumBillingOption) -> String {
-        LifeFormatters.yen(option.price)
-    }
-
-    func spokenPrice(for option: PremiumBillingOption) -> String {
-        LifeFormatters.yenSpoken(option.price)
-    }
-
-    /// 開発時に Premium の画面と機能を確認するための切り替え。
-    func enablePremiumPreview() {
-        appState.plan = .premium
-    }
-    #endif
 }
