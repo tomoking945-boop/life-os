@@ -101,7 +101,7 @@ struct LifeItemEditSheet: View {
                         VStack(alignment: .leading, spacing: LifeSpacing.xs) {
                             Toggle("リマインダー", isOn: $reminderEnabled)
                             if reminderEnabled {
-                                DatePicker("通知日時", selection: $reminderDate, in: Date()...)
+                                DatePicker("通知日時", selection: $reminderDate)
                             }
                             SettingsNote(text: "このiPhoneに指定した日時で通知します。共有するToDoには設定できません。")
                         }
